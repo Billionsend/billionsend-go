@@ -354,11 +354,13 @@ type op struct {
 	bodyType   string
 	bodyArray  bool
 	multipart  bool
+	rawType    string // a body sent as the caller's bytes, in this content type
 	respType   string
 	stream     bool
 	idempotent bool
 	noAuth     bool
 	pageItem   string // the item type of a cursor-paginated list
+	pageBack   bool   // the list also takes `before`: it can be walked backward
 	pageParams string
 }
 
@@ -507,6 +509,11 @@ func (g *generator) operation(o operation, ids map[string]bool) *op {
 	}
 	if o.RequestBody != nil {
 		for ct, c := range o.RequestBody.Content {
+			if str(c.Schema, "format") == "binary" {
+				// A message/rfc822 body is the caller's bytes, sent as they are.
+				x.bodyType, x.bodyArray, x.rawType = "[]byte", true, ct
+				continue
+			}
 			g.inPatch = o.method == "PATCH"
 			x.bodyType, _ = g.typeOf(c.Schema, x.typePrefix()+"Body")
 			g.inPatch = false
@@ -537,13 +544,17 @@ func (g *generator) operation(o operation, ids map[string]bool) *op {
 
 func (x *op) typePrefix() string { return strings.Join(x.service, "") + x.method }
 
-// pagination marks a cursor list: `after` / `before` query parameters and a
-// response with data (items with an id) and has_more.
+// pagination marks a cursor list: an `after` query parameter (and `before`, for
+// a list that can also be walked backward) and a response with data (items
+// with an id) and has_more.
 func (g *generator) pagination(x *op) {
-	hasAfter := false
+	hasAfter, hasBefore := false, false
 	for _, prm := range x.queryHdr {
 		if prm.In == "query" && prm.Name == "after" {
 			hasAfter = true
+		}
+		if prm.In == "query" && prm.Name == "before" {
+			hasBefore = true
 		}
 	}
 	if !hasAfter || x.respType == "" {
@@ -563,6 +574,7 @@ func (g *generator) pagination(x *op) {
 	item := toSchema(data["items"])
 	t, _ := g.typeOf(item, x.respType+"DataItem")
 	x.pageItem = t
+	x.pageBack = hasBefore
 }
 
 func (g *generator) params(b *bytes.Buffer, x *op) string {
@@ -769,7 +781,9 @@ func (g *generator) method(b *bytes.Buffer, recv string, x *op) {
 	}
 	spec := fmt.Sprintf("&call{operation: %q, method: %q, path: %q, pathParams: []string{%s}, idempotent: %t, noAuth: %t",
 		x.OperationID, x.operation.method, x.operation.path, strings.Join(pathArgs, ", "), x.idempotent, x.noAuth)
-	if x.bodyType != "" {
+	if x.rawType != "" {
+		spec += fmt.Sprintf(", body: rawBody{contentType: %q, data: body}", x.rawType)
+	} else if x.bodyType != "" {
 		spec += ", body: body"
 	}
 	if paramsType != "" {
@@ -803,11 +817,19 @@ func (g *generator) method(b *bytes.Buffer, recv string, x *op) {
 			sig = append(sig, paramName(p.Name)+" string")
 			callArgs = append(callArgs, paramName(p.Name))
 		}
-		fmt.Fprintf(b, "// %s walks every item of %s, fetching pages as it goes: forward from\n// params.After, or backward when params.Before is set. A failed page ends the\n// walk with its error.\n", all, x.method)
+		if x.pageBack {
+			fmt.Fprintf(b, "// %s walks every item of %s, fetching pages as it goes: forward from\n// params.After, or backward when params.Before is set. A failed page ends the\n// walk with its error.\n", all, x.method)
+		} else {
+			fmt.Fprintf(b, "// %s walks every item of %s, fetching pages as it goes, forward from\n// params.After. A failed page ends the walk with its error.\n", all, x.method)
+		}
 		sig = append(sig, "params *"+paramsType, "opts ...RequestOption")
 		fmt.Fprintf(b, "func (s *%s) %s(ctx context.Context, %s) iter.Seq2[%s, error] {\n", recv, all, strings.Join(sig, ", "), x.pageItem)
 		fmt.Fprintf(b, "\treturn paginate(func(after, before *string) ([]%s, bool, error) {\n", x.pageItem)
-		fmt.Fprintf(b, "\t\tp := %s{}\n\t\tif params != nil {\n\t\t\tp = *params\n\t\t}\n\t\tp.After, p.Before = after, before\n", paramsType)
+		assign := "p.After = after"
+		if x.pageBack {
+			assign = "p.After, p.Before = after, before"
+		}
+		fmt.Fprintf(b, "\t\tp := %s{}\n\t\tif params != nil {\n\t\t\tp = *params\n\t\t}\n\t\t%s\n", paramsType, assign)
 		callArgs = append(callArgs, "&p", "opts...")
 		fmt.Fprintf(b, "\t\tpage, err := s.%s(ctx, %s)\n\t\tif err != nil {\n\t\t\treturn nil, false, err\n\t\t}\n\t\treturn page.Data, page.HasMore, nil\n", x.method, strings.Join(callArgs, ", "))
 		b.WriteString("\t}, startCursor(params), func(item " + x.pageItem + ") string { return itemID(item) })\n}\n\n")

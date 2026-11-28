@@ -6,6 +6,22 @@ import "context"
 
 // coverageCalls holds one call of every operation, keyed by operationId.
 var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
+	"agent.billing.cancel": func(ctx context.Context, c *Client) error {
+		_, err := c.Agent.Billing.Cancel(ctx, &AgentPlanCancelRequest{})
+		return err
+	},
+	"agent.billing.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Agent.Billing.Get(ctx)
+		return err
+	},
+	"agent.billing.payInvoice": func(ctx context.Context, c *Client) error {
+		_, err := c.Agent.Billing.PayInvoice(ctx)
+		return err
+	},
+	"agent.billing.subscribe": func(ctx context.Context, c *Client) error {
+		_, err := c.Agent.Billing.Subscribe(ctx, &AgentPlanRequest{})
+		return err
+	},
 	"agent.claimEmail": func(ctx context.Context, c *Client) error {
 		_, err := c.Agent.ClaimEmail(ctx)
 		return err
@@ -86,6 +102,14 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Automations.Runs.List(ctx, "p1", nil)
 		return err
 	},
+	"automations.runs.retry": func(ctx context.Context, c *Client) error {
+		_, err := c.Automations.Runs.Retry(ctx, "p1", "p2")
+		return err
+	},
+	"automations.runs.retryFailed": func(ctx context.Context, c *Client) error {
+		_, err := c.Automations.Runs.RetryFailed(ctx, "p1", &RetryFailedAutomationRunsRequest{})
+		return err
+	},
 	"automations.simulate": func(ctx context.Context, c *Client) error {
 		_, err := c.Automations.Simulate(ctx, "p1", &SimulateAutomationRequest{})
 		return err
@@ -100,6 +124,42 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"automations.validate": func(ctx context.Context, c *Client) error {
 		_, err := c.Automations.Validate(ctx, &ValidateAutomationRequest{})
+		return err
+	},
+	"billing.addons.set": func(ctx context.Context, c *Client) error {
+		_, err := c.Billing.Addons.Set(ctx, &SetAddonPacksRequest{})
+		return err
+	},
+	"billing.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Billing.Get(ctx)
+		return err
+	},
+	"billing.invoices.list": func(ctx context.Context, c *Client) error {
+		_, err := c.Billing.Invoices.List(ctx, nil)
+		return err
+	},
+	"billing.overage.set": func(ctx context.Context, c *Client) error {
+		_, err := c.Billing.Overage.Set(ctx, &SetOverageRequest{})
+		return err
+	},
+	"billing.plan.change": func(ctx context.Context, c *Client) error {
+		_, err := c.Billing.Plan.Change(ctx, &PlanChangeRequest{})
+		return err
+	},
+	"billing.plans.list": func(ctx context.Context, c *Client) error {
+		_, err := c.Billing.Plans.List(ctx)
+		return err
+	},
+	"billing.portal.create": func(ctx context.Context, c *Client) error {
+		_, err := c.Billing.Portal.Create(ctx)
+		return err
+	},
+	"billing.subscription.cancel": func(ctx context.Context, c *Client) error {
+		_, err := c.Billing.Subscription.Cancel(ctx)
+		return err
+	},
+	"billing.subscription.resume": func(ctx context.Context, c *Client) error {
+		_, err := c.Billing.Subscription.Resume(ctx)
 		return err
 	},
 	"brand.get": func(ctx context.Context, c *Client) error {
@@ -174,12 +234,28 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Broadcasts.List(ctx, nil)
 		return err
 	},
+	"broadcasts.pause": func(ctx context.Context, c *Client) error {
+		_, err := c.Broadcasts.Pause(ctx, "p1")
+		return err
+	},
 	"broadcasts.recipients": func(ctx context.Context, c *Client) error {
 		_, err := c.Broadcasts.Recipients(ctx, "p1", nil)
 		return err
 	},
+	"broadcasts.resume": func(ctx context.Context, c *Client) error {
+		_, err := c.Broadcasts.Resume(ctx, "p1")
+		return err
+	},
 	"broadcasts.send": func(ctx context.Context, c *Client) error {
 		_, err := c.Broadcasts.Send(ctx, "p1", &SendBroadcastRequest{})
+		return err
+	},
+	"broadcasts.test": func(ctx context.Context, c *Client) error {
+		_, err := c.Broadcasts.Test(ctx, "p1")
+		return err
+	},
+	"broadcasts.unschedule": func(ctx context.Context, c *Client) error {
+		_, err := c.Broadcasts.Unschedule(ctx, "p1")
 		return err
 	},
 	"broadcasts.update": func(ctx context.Context, c *Client) error {
@@ -270,6 +346,10 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Contacts.Topics.Update(ctx, "p1", UpdateContactTopicsRequest{})
 		return err
 	},
+	"contacts.unreachable.remove": func(ctx context.Context, c *Client) error {
+		_, err := c.Contacts.Unreachable.Remove(ctx)
+		return err
+	},
 	"contacts.update": func(ctx context.Context, c *Client) error {
 		_, err := c.Contacts.Update(ctx, "p1", &UpdateContactRequest{})
 		return err
@@ -290,12 +370,20 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Domains.Claims.Verify(ctx, "p1")
 		return err
 	},
+	"domains.connect": func(ctx context.Context, c *Client) error {
+		_, err := c.Domains.Connect(ctx, "p1")
+		return err
+	},
 	"domains.create": func(ctx context.Context, c *Client) error {
 		_, err := c.Domains.Create(ctx, &CreateDomainRequest{})
 		return err
 	},
 	"domains.delete": func(ctx context.Context, c *Client) error {
 		_, err := c.Domains.Delete(ctx, "p1")
+		return err
+	},
+	"domains.forge.enable": func(ctx context.Context, c *Client) error {
+		_, err := c.Domains.Forge.Enable(ctx, "p1")
 		return err
 	},
 	"domains.get": func(ctx context.Context, c *Client) error {
@@ -426,6 +514,14 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Events.Get(ctx, "p1")
 		return err
 	},
+	"events.inbox.replay": func(ctx context.Context, c *Client) error {
+		_, err := c.Events.Inbox.Replay(ctx, "p1")
+		return err
+	},
+	"events.inbox.replayDead": func(ctx context.Context, c *Client) error {
+		_, err := c.Events.Inbox.ReplayDead(ctx)
+		return err
+	},
 	"events.list": func(ctx context.Context, c *Client) error {
 		_, err := c.Events.List(ctx, nil)
 		return err
@@ -440,6 +536,14 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"events.update": func(ctx context.Context, c *Client) error {
 		_, err := c.Events.Update(ctx, "p1", &UpdateEventRequest{})
+		return err
+	},
+	"exports.create": func(ctx context.Context, c *Client) error {
+		_, err := c.Exports.Create(ctx, &CreateExportRequest{})
+		return err
+	},
+	"exports.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Exports.Get(ctx, "p1")
 		return err
 	},
 	"inboxes.agent.get": func(ctx context.Context, c *Client) error {
@@ -504,6 +608,26 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		}
 		return err
 	},
+	"inboxes.filters.set": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Filters.Set(ctx, "p1", &ReceivingFilters{})
+		return err
+	},
+	"inboxes.forwardAddresses.create": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.ForwardAddresses.Create(ctx, "p1", &CreateInboxForwardAddressRequest{})
+		return err
+	},
+	"inboxes.forwardAddresses.delete": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.ForwardAddresses.Delete(ctx, "p1", "p2")
+		return err
+	},
+	"inboxes.forwardAddresses.list": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.ForwardAddresses.List(ctx, "p1")
+		return err
+	},
+	"inboxes.forwardAddresses.sendConfirmation": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.ForwardAddresses.SendConfirmation(ctx, "p1", "p2")
+		return err
+	},
 	"inboxes.get": func(ctx context.Context, c *Client) error {
 		_, err := c.Inboxes.Get(ctx, "p1")
 		return err
@@ -528,6 +652,10 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Inboxes.List(ctx, nil)
 		return err
 	},
+	"inboxes.messages.import": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Messages.Import(ctx, "p1", []byte{}, nil)
+		return err
+	},
 	"inboxes.quarantine.list": func(ctx context.Context, c *Client) error {
 		_, err := c.Inboxes.Quarantine.List(ctx, "p1", nil)
 		return err
@@ -546,6 +674,10 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"inboxes.send": func(ctx context.Context, c *Client) error {
 		_, err := c.Inboxes.Send(ctx, "p1", &InboxSendRequest{})
+		return err
+	},
+	"inboxes.threads.assign": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Threads.Assign(ctx, "p1", "p2", &AssignThreadRequest{})
 		return err
 	},
 	"inboxes.threads.delete": func(ctx context.Context, c *Client) error {
@@ -600,12 +732,36 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Inboxes.Update(ctx, "p1", &UpdateInboxRequest{})
 		return err
 	},
+	"inboxes.webhook.set": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Webhook.Set(ctx, "p1", &SetInboxWebhookRequest{})
+		return err
+	},
 	"logs.get": func(ctx context.Context, c *Client) error {
 		_, err := c.Logs.Get(ctx, "p1")
 		return err
 	},
 	"logs.list": func(ctx context.Context, c *Client) error {
 		_, err := c.Logs.List(ctx, nil)
+		return err
+	},
+	"notifications.addresses.add": func(ctx context.Context, c *Client) error {
+		_, err := c.Notifications.Addresses.Add(ctx, &AddNotificationAddressRequest{})
+		return err
+	},
+	"notifications.addresses.remove": func(ctx context.Context, c *Client) error {
+		_, err := c.Notifications.Addresses.Remove(ctx, "p1")
+		return err
+	},
+	"notifications.addresses.sendAgain": func(ctx context.Context, c *Client) error {
+		_, err := c.Notifications.Addresses.SendAgain(ctx, "p1")
+		return err
+	},
+	"notifications.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Notifications.Get(ctx)
+		return err
+	},
+	"notifications.preferences.set": func(ctx context.Context, c *Client) error {
+		_, err := c.Notifications.Preferences.Set(ctx, &SetNotificationPreferenceRequest{})
 		return err
 	},
 	"oauthGrants.list": func(ctx context.Context, c *Client) error {
@@ -664,6 +820,42 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Suppressions.List(ctx, nil)
 		return err
 	},
+	"team.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Team.Get(ctx)
+		return err
+	},
+	"team.invitations.create": func(ctx context.Context, c *Client) error {
+		_, err := c.Team.Invitations.Create(ctx, &CreateTeamInvitationRequest{})
+		return err
+	},
+	"team.invitations.list": func(ctx context.Context, c *Client) error {
+		_, err := c.Team.Invitations.List(ctx)
+		return err
+	},
+	"team.invitations.revoke": func(ctx context.Context, c *Client) error {
+		_, err := c.Team.Invitations.Revoke(ctx, "p1")
+		return err
+	},
+	"team.invitations.sendAgain": func(ctx context.Context, c *Client) error {
+		_, err := c.Team.Invitations.SendAgain(ctx, "p1")
+		return err
+	},
+	"team.members.list": func(ctx context.Context, c *Client) error {
+		_, err := c.Team.Members.List(ctx)
+		return err
+	},
+	"team.members.remove": func(ctx context.Context, c *Client) error {
+		_, err := c.Team.Members.Remove(ctx, "p1")
+		return err
+	},
+	"team.members.update": func(ctx context.Context, c *Client) error {
+		_, err := c.Team.Members.Update(ctx, "p1", &UpdateTeamMemberRequest{})
+		return err
+	},
+	"team.update": func(ctx context.Context, c *Client) error {
+		_, err := c.Team.Update(ctx, &UpdateTeamRequest{})
+		return err
+	},
 	"templates.create": func(ctx context.Context, c *Client) error {
 		_, err := c.Templates.Create(ctx, &CreateTemplateRequest{})
 		return err
@@ -690,6 +882,10 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"templates.update": func(ctx context.Context, c *Client) error {
 		_, err := c.Templates.Update(ctx, "p1", &UpdateTemplateRequest{})
+		return err
+	},
+	"templates.versions.restore": func(ctx context.Context, c *Client) error {
+		_, err := c.Templates.Versions.Restore(ctx, "p1", "p2")
 		return err
 	},
 	"topics.create": func(ctx context.Context, c *Client) error {
@@ -778,6 +974,10 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"webhooks.rotateSigningSecret": func(ctx context.Context, c *Client) error {
 		_, err := c.Webhooks.RotateSigningSecret(ctx, "p1", &RotateWebhookSecretRequest{})
+		return err
+	},
+	"webhooks.test": func(ctx context.Context, c *Client) error {
+		_, err := c.Webhooks.Test(ctx, "p1")
 		return err
 	},
 	"webhooks.update": func(ctx context.Context, c *Client) error {

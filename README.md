@@ -2,7 +2,7 @@
 
 The official Go client for the [BillionSend](https://billionsend.com) email API: send email, run inboxes for people and agents, stream inbox events, verify webhooks, and manage domains, contacts and broadcasts.
 
-- Every API operation (193), typed from the BillionSend OpenAPI document: sending, domains, contacts and imports, broadcasts and multi-domain broadcast groups, templates, automations and custom events, webhooks, inboxes, logs and brand settings.
+- Every API operation (243), typed from the BillionSend OpenAPI document: sending, domains, contacts and imports, broadcasts and multi-domain broadcast groups, templates, automations and custom events, webhooks, inboxes, logs, brand settings, billing, team, notifications and exports.
 - Errors typed by status, all unwrapping to `*billionsend.Error` with the request id.
 - Safe sends: every send carries an `Idempotency-Key`, so retries after a timeout never send twice.
 - Iterators for every list and for live inbox events, with automatic resume.

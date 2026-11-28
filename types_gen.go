@@ -7,6 +7,8 @@ type BatchContactsRequest = []CreateContactRequest
 
 type BatchEmailRequest = []SendEmailRequest
 
+type CreatedTeamInvitation = any
+
 type InboxThreadEmail = any
 
 type UpdateContactTopicsRequest = []UpdateContactTopicsRequestValueItem
@@ -22,15 +24,43 @@ type AddInboxThreadLabelsRequest struct {
 	Labels []string `json:"labels"`
 }
 
+type AddNotificationAddressRequest struct {
+	Email string `json:"email"`
+}
+
+type AddNotificationAddressResponse struct {
+	// One of: "true".
+	ConfirmationSent bool   `json:"confirmation_sent"`
+	ID               string `json:"id"`
+	// One of: "notification_address".
+	Object string `json:"object"`
+}
+
 type AgentAccountStatus struct {
 	// Set while the account is unclaimed
 	Claim *AgentAccountStatusClaim `json:"claim"`
-	// Set while the account is unclaimed
+	// Set while the account is `unclaimed`; a `paid` account has its plan's limits
 	Limits *AgentAccountStatusLimits `json:"limits"`
 	// One of: "agent_account".
 	Object string `json:"object"`
-	// One of: "unclaimed", "claimed".
+	// `unclaimed`: nobody owns the account and it is on the Free plan. `paid`:
+	// nobody owns it yet, but a plan the agent paid for runs, so its limits are
+	// the plan's (`GET /agent/billing`). `claimed`: a person owns it One of:
+	// "unclaimed", "paid", "claimed".
 	Status string `json:"status"`
+}
+
+type AgentBilling struct {
+	// One of: "agent_billing".
+	Object string `json:"object"`
+	// The invoice to pay with `POST /agent/billing/invoice`, or null
+	PaymentDue *AgentBillingPaymentDue `json:"payment_due"`
+	// The latest payments, newest first
+	Payments []AgentBillingPaymentsItem `json:"payments"`
+	// What the account has now
+	Plan AgentBillingPlan `json:"plan"`
+	// The plans that can be bought, at the price the 402 challenge asks
+	Plans []AgentBillingPlansItem `json:"plans"`
 }
 
 type AgentClaimEmail struct {
@@ -38,6 +68,37 @@ type AgentClaimEmail struct {
 	Object string `json:"object"`
 	// One of: "queued".
 	Status string `json:"status"`
+}
+
+// The payment was received and is being applied; read `GET /agent/billing`
+// again in a moment
+type AgentPaymentProcessing struct {
+	// One of: "agent_payment".
+	Object    string `json:"object"`
+	PaymentID string `json:"payment_id"`
+	// One of: "processing".
+	Status string `json:"status"`
+}
+
+type AgentPlanCancel struct {
+	Cancel bool `json:"cancel"`
+	// One of: "agent_plan_cancel".
+	Object string `json:"object"`
+}
+
+type AgentPlanCancelRequest struct {
+	// `true` ends the plan when the paid period ends; `false` takes that back
+	Cancel *bool `json:"cancel,omitempty"`
+}
+
+type AgentPlanRequest struct {
+	// How the plan bills: every month, or every year at 10% off twelve months One
+	// of: "month", "year".
+	Interval *string `json:"interval,omitempty"`
+	// The plan to buy, one of the `rung` keys in `plans` One of: "starter",
+	// "pro_60k", "pro_120k", "scale_240k", "scale_600k", "scale_1_2m",
+	// "scale_1_8m", "scale_3m".
+	Rung string `json:"rung"`
 }
 
 type AgentSignupRequest struct {
@@ -66,6 +127,17 @@ type AgentSignupResponse struct {
 	Object string `json:"object"`
 	// One of: "unclaimed".
 	Status string `json:"status"`
+}
+
+type AssignThreadRequest struct {
+	UserID *string `json:"user_id"`
+}
+
+type AssignThreadResponse struct {
+	// One of: "thread_assignee".
+	Object   string  `json:"object"`
+	ThreadID string  `json:"thread_id"`
+	UserID   *string `json:"user_id"`
 }
 
 type AutomationConnection struct {
@@ -215,6 +287,36 @@ type BatchRemoveSuppressionsResponse struct {
 	NotRemoved []BatchRemoveSuppressionsResponseNotRemovedItem `json:"not_removed"`
 }
 
+type Billing struct {
+	// When the subscription ends if it was set to cancel
+	CancelAt         *string `json:"cancel_at"`
+	CurrentPeriodEnd *string `json:"current_period_end"`
+	// Whether a live subscription bills the team now
+	HasSubscription bool `json:"has_subscription"`
+	// Emails the plan includes per `quota_period`
+	IncludedEmails *int64 `json:"included_emails"`
+	// How the plan bills now; null on Free One of: "month", "year".
+	Interval *string `json:"interval"`
+	// One of: "billing".
+	Object         string `json:"object"`
+	OverageEnabled bool   `json:"overage_enabled"`
+	// A scheduled move to a lower plan or to monthly billing
+	Pending *BillingPending `json:"pending"`
+	// The effective plan; null for the instance's own team One of: "free",
+	// "starter", "pro", "scale".
+	Plan *string `json:"plan"`
+	// One of: "day", "month".
+	QuotaPeriod *string `json:"quota_period"`
+	// The plan's rung key
+	Rung *string `json:"rung"`
+	// The subscription's status: none, active, trialing, past_due, unpaid,
+	// canceled
+	Status string `json:"status"`
+	// Whether buying and moving up are paused for this team; cancelling and moving
+	// down never are
+	UpgradesHeld bool `json:"upgrades_held"`
+}
+
 type Brand struct {
 	// Button and link color, #rrggbb; null is the built-in color
 	AccentColor *string `json:"accent_color"`
@@ -280,6 +382,12 @@ type CancelEmailResponse struct {
 	Object string `json:"object"`
 }
 
+type CancelSubscriptionResponse struct {
+	CancelAt *string `json:"cancel_at"`
+	// One of: "subscription".
+	Object string `json:"object"`
+}
+
 type ClaimDomainRequest struct {
 	// Rewrite links to redirect through the tracking host and record email.clicked
 	// events. Off by default.
@@ -317,6 +425,15 @@ type ClientEngagementResponse struct {
 	// One of: "list".
 	Object    string `json:"object"`
 	StartDate string `json:"start_date"`
+}
+
+type ContactCleanupResponse struct {
+	// One of: "contact_cleanup".
+	Object string `json:"object"`
+	// Whether batches are left for the background to finish
+	Pending bool `json:"pending"`
+	// How many contacts matched
+	Total int64 `json:"total"`
 }
 
 type ContactIDResponse struct {
@@ -656,6 +773,19 @@ type CreateEventResponse struct {
 	Object string `json:"object"`
 }
 
+type CreateExportRequest struct {
+	// The filters the dashboard's export link carries in its query string (for
+	// contacts: search, status, segmentId, topicId, domainId; for emails: status,
+	// search, apiKeyId, domainId, since; for broadcast-recipients: broadcastId,
+	// bounced). Unknown filters are ignored
+	Filters map[string]string `json:"filters,omitempty"`
+	// What to export: the same files the dashboard's Export buttons download One
+	// of: "contacts", "broadcast-recipients", "unsubscribes", "automations",
+	// "domains", "api-keys", "logs", "log-events", "emails", "suppressions",
+	// "audit".
+	Resource string `json:"resource"`
+}
+
 type CreateInboxDraftRequest struct {
 	// Files with base64 `content` (no remote paths), 10 MiB decoded in all; none
 	// on the shared domain. A held send keeps them with its draft
@@ -680,6 +810,13 @@ type CreateInboxDraftRequest struct {
 	ThreadID *string `json:"thread_id,omitempty"`
 	// An address or a list of them; "Name <address>" works too
 	To any `json:"to,omitempty"`
+}
+
+type CreateInboxForwardAddressRequest struct {
+	// An address outside the team. It gets one email with a confirmation link;
+	// forward_to may name it only after its person follows the link, which also
+	// adds it to forward_to
+	Address string `json:"address"`
 }
 
 type CreateInboxLabelRequest struct {
@@ -759,6 +896,14 @@ type CreateSuppressionRequest struct {
 	Origin *string `json:"origin,omitempty"`
 }
 
+type CreateTeamInvitationRequest struct {
+	// The invitee's address
+	Email string `json:"email"`
+	// The role they join with; owner is not invitable One of: "admin",
+	// "developer", "marketing".
+	Role string `json:"role"`
+}
+
 type CreateTemplateRequest struct {
 	// Case-sensitive handle, unique per team; GET /templates/{alias} resolves it
 	Alias *string `json:"alias,omitempty"`
@@ -809,6 +954,8 @@ type CreateWebhookRequest struct {
 	// "email.failed", "email.suppressed", "email.opened", "email.clicked",
 	// "email.prefetched", "email.received", "deliverability.warning",
 	// "deliverability.paused", "quota.warning", "quota.reached", "quota.paused",
+	// "plan_limit.warning", "plan_limit.reached", "receiving.warning",
+	// "receiving.reached", "receiving.overage_started", "billing.payment_due",
 	// "contact.created", "contact.updated", "contact.deleted",
 	// "contact.topics.updated", "contact.unsubscribed", "contact.resubscribed",
 	// "suppression.added", "suppression.removed", "domain.created",
@@ -911,6 +1058,27 @@ type DomainClaim struct {
 	Status string `json:"status"`
 }
 
+type DomainConnectResponse struct {
+	// The record groups the link applies: DKIM, MAIL FROM, and receiving MX One
+	// of: "verification", "sending", "receiving".
+	Groups []string `json:"groups"`
+	// One of: "domain_connect".
+	Object string `json:"object"`
+	// The DNS provider the domain's zone is on, when it could be found
+	Provider *DomainConnectResponseProvider `json:"provider"`
+	// Why not, when supported is false. The records of GET /domains/{id} are then
+	// the way: add them by hand One of: "no_provider",
+	// "provider_without_sync_flow", "template_unsupported",
+	// "provider_unreachable", "multiple_regions", "not_configured".
+	Reason *string `json:"reason"`
+	// True when the domain's DNS provider can apply BillionSend's records in one
+	// step
+	Supported bool `json:"supported"`
+	// Where to send the person: the provider's own page, which asks them to
+	// confirm before it writes the records. Null when supported is false
+	URL *string `json:"url"`
+}
+
 type DomainDeliverability struct {
 	ComplaintRate float64 `json:"complaint_rate"`
 	Complaints    int64   `json:"complaints"`
@@ -966,6 +1134,12 @@ type EmailInsightsResponse struct {
 	ScoreVersion int64   `json:"score_version"`
 }
 
+type EnableForgeRequest struct {
+	// The subdomain label of the Forge return path (starts with a letter, ends
+	// with a letter or digit, letters, digits and hyphens, at most 63 characters).
+	CustomReturnPath *string `json:"custom_return_path,omitempty"`
+}
+
 type ErrorResponse struct {
 	Message    string  `json:"message"`
 	Name       string  `json:"name"`
@@ -1002,6 +1176,23 @@ type Event struct {
 	UpdatedAt *string           `json:"updated_at"`
 }
 
+type Export struct {
+	CreatedAt string `json:"created_at"`
+	// The link that downloads the CSV; the URL itself is the credential, so treat
+	// it as a secret. Null once the export expired
+	DownloadURL *string `json:"download_url"`
+	// When the link was first opened
+	DownloadedAt *string `json:"downloaded_at"`
+	ExpiresAt    string  `json:"expires_at"`
+	ID           string  `json:"id"`
+	// One of: "export".
+	Object   string `json:"object"`
+	Resource string `json:"resource"`
+	// `ready` until `expires_at`: the link opens the file, read from the live data
+	// when it is opened. `expired` after One of: "ready", "expired".
+	Status string `json:"status"`
+}
+
 type GetAutomationResponse struct {
 	Connections []GetAutomationResponseConnectionsItem `json:"connections"`
 	CreatedAt   string                                 `json:"created_at"`
@@ -1026,8 +1217,11 @@ type GetAutomationRunResponse struct {
 	Object    string  `json:"object"`
 	StartedAt *string `json:"started_at"`
 	// One of: "running", "completed", "failed", "cancelled".
-	Status string                              `json:"status"`
-	Steps  []GetAutomationRunResponseStepsItem `json:"steps"`
+	Status string `json:"status"`
+	// Why the run is in that state, in a sentence: the step a running run is at,
+	// the message and step of a failure, who or what cancelled it.
+	StatusReason string                              `json:"status_reason"`
+	Steps        []GetAutomationRunResponseStepsItem `json:"steps"`
 }
 
 type GetBroadcastGroupResponse struct {
@@ -1442,20 +1636,19 @@ type GetSuppressionResponse struct {
 }
 
 type GetTemplateResponse struct {
-	Alias            *string `json:"alias"`
-	CreatedAt        string  `json:"created_at"`
-	CurrentVersionID string  `json:"current_version_id"`
-	From             *string `json:"from"`
-	// One of: "false".
-	HasUnpublishedVersions bool   `json:"has_unpublished_versions"`
-	HTML                   string `json:"html"`
-	ID                     string `json:"id"`
-	Name                   string `json:"name"`
+	Alias                  *string `json:"alias"`
+	CreatedAt              string  `json:"created_at"`
+	CurrentVersionID       string  `json:"current_version_id"`
+	From                   *string `json:"from"`
+	HasUnpublishedVersions bool    `json:"has_unpublished_versions"`
+	HTML                   string  `json:"html"`
+	ID                     string  `json:"id"`
+	Name                   string  `json:"name"`
 	// One of: "template".
 	Object      string   `json:"object"`
-	PublishedAt string   `json:"published_at"`
+	PublishedAt *string  `json:"published_at"`
 	ReplyTo     []string `json:"reply_to"`
-	// One of: "published".
+	// One of: "draft", "published".
 	Status    string             `json:"status"`
 	Subject   *string            `json:"subject"`
 	Text      *string            `json:"text"`
@@ -1502,6 +1695,8 @@ type GetWebhookResponse struct {
 
 type Inbox struct {
 	CreatedAt string `json:"created_at"`
+	// BillionSend extension: from this time the inbox takes and sends no mail
+	DeactivateAt *string `json:"deactivate_at"`
 	// A shared address's is its team's shared subdomain: the GET /domains row with
 	// shared: true
 	DomainID string `json:"domain_id"`
@@ -1524,6 +1719,8 @@ type Inbox struct {
 	ReceivingAddress *string `json:"receiving_address"`
 	// On the shared inbox domain
 	Shared bool `json:"shared"`
+	// BillionSend extension: added to every email it sends
+	Signature *string `json:"signature"`
 	// Threads with an unread message
 	Unread    int64  `json:"unread"`
 	UpdatedAt string `json:"updated_at"`
@@ -1574,6 +1771,30 @@ type InboxDraft struct {
 	// One of: "standalone", "reply".
 	Type      string `json:"type"`
 	UpdatedAt string `json:"updated_at"`
+}
+
+type InboxFiltersResponse struct {
+	InboxID string `json:"inbox_id"`
+	// Keep the raw message this many days: 1, 7, 30 or 90, or null for the plan's
+	// window
+	KeepRawDays *int64 `json:"keepRawDays"`
+	// One of: "inbox_filters".
+	Object string `json:"object"`
+	// Reject mail at or above this spam score: 3 to 9, or null for none
+	RejectSpamScore *int64 `json:"rejectSpamScore"`
+	// Strip attachments over this size in MB: 1, 5, 10 or 25, or null for none
+	StripAttachmentsMb *int64 `json:"stripAttachmentsMb"`
+}
+
+type InboxForwardAddress struct {
+	Address string `json:"address"`
+	// True once the person at the address followed the confirmation link
+	Confirmed   bool    `json:"confirmed"`
+	ConfirmedAt *string `json:"confirmed_at"`
+	CreatedAt   string  `json:"created_at"`
+	ID          string  `json:"id"`
+	// One of: "inbox_forward_address".
+	Object string `json:"object"`
 }
 
 type InboxForwardRequest struct {
@@ -1757,6 +1978,17 @@ type InboxThreadLabels struct {
 	Object string `json:"object"`
 }
 
+type InboxWebhookResponse struct {
+	// The endpoint that hears the inbox now, if any
+	EndpointID *string `json:"endpoint_id"`
+	// Whether that endpoint takes every inbox rather than being chosen for this
+	// one
+	EveryInbox bool   `json:"every_inbox"`
+	InboxID    string `json:"inbox_id"`
+	// One of: "inbox_webhook".
+	Object string `json:"object"`
+}
+
 type LinkClicksResponse struct {
 	Data    []LinkClicksResponseDataItem `json:"data"`
 	EndDate string                       `json:"end_date"`
@@ -1871,6 +2103,12 @@ type ListInboxDraftsResponse struct {
 	Object string `json:"object"`
 }
 
+type ListInboxForwardAddressesResponse struct {
+	Data []InboxForwardAddress `json:"data"`
+	// One of: "list".
+	Object string `json:"object"`
+}
+
 type ListInboxLabelsResponse struct {
 	Data []ListInboxLabelsResponseDataItem `json:"data"`
 	// One of: "list".
@@ -1898,6 +2136,13 @@ type ListInboxesResponse struct {
 	Object string `json:"object"`
 }
 
+type ListInvoicesResponse struct {
+	Data    []ListInvoicesResponseDataItem `json:"data"`
+	HasMore bool                           `json:"has_more"`
+	// One of: "list".
+	Object string `json:"object"`
+}
+
 type ListLogsResponse struct {
 	Data    []ListLogsResponseDataItem `json:"data"`
 	HasMore bool                       `json:"has_more"`
@@ -1908,6 +2153,14 @@ type ListLogsResponse struct {
 type ListOAuthGrantsResponse struct {
 	Data    []OAuthGrant `json:"data"`
 	HasMore bool         `json:"has_more"`
+	// One of: "list".
+	Object string `json:"object"`
+}
+
+type ListPlansResponse struct {
+	Data []ListPlansResponseDataItem `json:"data"`
+	// One of: "false".
+	HasMore bool `json:"has_more"`
 	// One of: "list".
 	Object string `json:"object"`
 }
@@ -1953,6 +2206,22 @@ type ListSentAttachmentsResponse struct {
 type ListSuppressionsResponse struct {
 	Data    []ListSuppressionsResponseDataItem `json:"data"`
 	HasMore bool                               `json:"has_more"`
+	// One of: "list".
+	Object string `json:"object"`
+}
+
+type ListTeamInvitationsResponse struct {
+	Data []TeamInvitation `json:"data"`
+	// One of: "false".
+	HasMore bool `json:"has_more"`
+	// One of: "list".
+	Object string `json:"object"`
+}
+
+type ListTeamMembersResponse struct {
+	Data []TeamMember `json:"data"`
+	// One of: "false".
+	HasMore bool `json:"has_more"`
 	// One of: "list".
 	Object string `json:"object"`
 }
@@ -2013,6 +2282,19 @@ type LogoResponse struct {
 	Object string `json:"object"`
 }
 
+type NotificationSettings struct {
+	// Addresses beyond the owners' that get the notices once confirmed; shown to
+	// owners only
+	ExtraAddresses []NotificationSettingsExtraAddressesItem `json:"extra_addresses"`
+	// One of: "notification_settings".
+	Object string `json:"object"`
+	// The team's owners, who get the owner notices
+	Owners []NotificationSettingsOwnersItem `json:"owners"`
+	// The switches of the person behind the request, by channel (`email`, `slack`)
+	// and notice. They are the person's and apply to every team they own
+	Preferences map[string]map[string]bool `json:"preferences"`
+}
+
 type OAuthGrant struct {
 	Client    OAuthGrantClient `json:"client"`
 	ClientID  string           `json:"client_id"`
@@ -2024,6 +2306,52 @@ type OAuthGrant struct {
 	// Always null here, as revoked_at
 	RevokedReason *string  `json:"revoked_reason"`
 	Scopes        []string `json:"scopes"`
+}
+
+type OverageResponse struct {
+	Enabled bool `json:"enabled"`
+	// One of: "overage".
+	Object string `json:"object"`
+}
+
+type PauseBroadcastResponse struct {
+	ID string `json:"id"`
+	// One of: "broadcast".
+	Object string `json:"object"`
+	// One of: "paused".
+	Status string `json:"status"`
+}
+
+type PlanChangeRequest struct {
+	// How the plan bills: every month, or every year at 10% off twelve months One
+	// of: "month", "year".
+	Interval *string `json:"interval,omitempty"`
+	// The plan to move to, one of the keys `GET /billing/plans` lists One of:
+	// "free", "starter", "pro_60k", "pro_120k", "scale_240k", "scale_600k",
+	// "scale_1_2m", "scale_1_8m", "scale_3m".
+	Rung string `json:"rung"`
+}
+
+type PlanChangeResponse struct {
+	// When a scheduled move applies
+	At *string `json:"at"`
+	// One of: "plan_change".
+	Object string `json:"object"`
+	// `checkout_required`: the team has no live subscription, pay at `url` to
+	// start the plan. `applied`: the plan moved now. `scheduled`: it moves at
+	// `at`, when the paid period ends. `unscheduled`: a pending move was dropped.
+	// `payment_required`: the move up waits for the invoice at `url` to be paid
+	// One of: "checkout_required", "applied", "scheduled", "unscheduled",
+	// "payment_required".
+	Status string `json:"status"`
+	// The page to pay at, for the two statuses that need it
+	URL *string `json:"url"`
+}
+
+type PortalSessionResponse struct {
+	// One of: "portal_session".
+	Object string `json:"object"`
+	URL    string `json:"url"`
 }
 
 type ReceivedEmailForwardRequest struct {
@@ -2089,6 +2417,16 @@ type ReceivedEmailSendResponse struct {
 	// One of: "email".
 	Object   string  `json:"object"`
 	ThreadID *string `json:"thread_id"`
+}
+
+type ReceivingFilters struct {
+	// Keep the raw message this many days: 1, 7, 30 or 90, or null for the plan's
+	// window
+	KeepRawDays *int64 `json:"keepRawDays"`
+	// Reject mail at or above this spam score: 3 to 9, or null for none
+	RejectSpamScore *int64 `json:"rejectSpamScore"`
+	// Strip attachments over this size in MB: 1, 5, 10 or 25, or null for none
+	StripAttachmentsMb *int64 `json:"stripAttachmentsMb"`
 }
 
 type ReleaseQuarantinedRequest struct {
@@ -2175,6 +2513,14 @@ type RemoveEventResponse struct {
 	Object string `json:"object"`
 }
 
+type RemoveInboxForwardAddressResponse struct {
+	// One of: "true".
+	Deleted bool   `json:"deleted"`
+	ID      string `json:"id"`
+	// One of: "inbox_forward_address".
+	Object string `json:"object"`
+}
+
 type RemoveInboxLabelResponse struct {
 	// One of: "true".
 	Deleted bool   `json:"deleted"`
@@ -2205,6 +2551,14 @@ type RemoveLogoResponse struct {
 	Object string `json:"object"`
 }
 
+type RemoveNotificationAddressResponse struct {
+	// One of: "true".
+	Deleted bool   `json:"deleted"`
+	ID      string `json:"id"`
+	// One of: "notification_address".
+	Object string `json:"object"`
+}
+
 type RemoveSegmentResponse struct {
 	// One of: "true".
 	Deleted bool   `json:"deleted"`
@@ -2219,6 +2573,14 @@ type RemoveSuppressionResponse struct {
 	ID      string `json:"id"`
 	// One of: "suppression".
 	Object string `json:"object"`
+}
+
+type RemoveTeamMemberResponse struct {
+	// One of: "true".
+	Deleted bool `json:"deleted"`
+	// One of: "member".
+	Object string `json:"object"`
+	UserID string `json:"user_id"`
 }
 
 type RemoveTemplateResponse struct {
@@ -2245,11 +2607,55 @@ type RemoveWebhookResponse struct {
 	Object string `json:"object"`
 }
 
+type ReplayDeadEventsResponse struct {
+	// One of: "event_replay".
+	Object   string `json:"object"`
+	Replayed int64  `json:"replayed"`
+}
+
+type ReplayEventResponse struct {
+	// One of: "event_replay".
+	Object   string `json:"object"`
+	Replayed int64  `json:"replayed"`
+}
+
 type ReplayWebhookEventResponse struct {
 	// The new event: same payload and webhook-id, posted again
 	ID string `json:"id"`
 	// One of: "webhook_event".
 	Object string `json:"object"`
+}
+
+type ResumeBroadcastResponse struct {
+	ID string `json:"id"`
+	// One of: "broadcast".
+	Object string `json:"object"`
+	// One of: "sending".
+	Status string `json:"status"`
+}
+
+type ResumeSubscriptionResponse struct {
+	CancelAt *string `json:"cancel_at"`
+	// One of: "subscription".
+	Object string `json:"object"`
+}
+
+type RetryAutomationRunResponse struct {
+	ID string `json:"id"`
+	// One of: "automation_run".
+	Object string `json:"object"`
+	// One of: "true".
+	Retried bool `json:"retried"`
+}
+
+type RetryFailedAutomationRunsRequest struct {
+	Days *int64 `json:"days,omitempty"`
+}
+
+type RetryFailedAutomationRunsResponse struct {
+	// One of: "automation_runs".
+	Object  string `json:"object"`
+	Retried int64  `json:"retried"`
 }
 
 type RevokeOAuthGrantResponse struct {
@@ -2258,6 +2664,14 @@ type RevokeOAuthGrantResponse struct {
 	Object        string `json:"object"`
 	RevokedAt     string `json:"revoked_at"`
 	RevokedReason string `json:"revoked_reason"`
+}
+
+type RevokeTeamInvitationResponse struct {
+	// One of: "true".
+	Deleted bool   `json:"deleted"`
+	ID      string `json:"id"`
+	// One of: "invitation".
+	Object string `json:"object"`
 }
 
 type RotateWebhookSecretRequest struct {
@@ -2394,6 +2808,23 @@ type SendInboxDraftRequest struct {
 	Headers any `json:"headers,omitempty"`
 }
 
+type SendNotificationAddressAgainResponse struct {
+	// One of: "true".
+	ConfirmationSent bool   `json:"confirmation_sent"`
+	ID               string `json:"id"`
+	// One of: "notification_address".
+	Object string `json:"object"`
+}
+
+type SendTeamInvitationAgainResponse struct {
+	// One of: "true".
+	Emailed   bool   `json:"emailed"`
+	ExpiresAt string `json:"expires_at"`
+	ID        string `json:"id"`
+	// One of: "invitation".
+	Object string `json:"object"`
+}
+
 // BillionSend extension: build the broadcast from a template's newest
 // published version, as `POST /emails` does. The content is copied in when the
 // broadcast is created, with the variables filled in; later edits of the
@@ -2410,9 +2841,56 @@ type SendTemplate struct {
 	Variables map[string]any `json:"variables,omitempty"`
 }
 
+type SetAddonPacksRequest struct {
+	// One of: "domains", "inboxes", "dedicated_ips".
+	Kind string `json:"kind"`
+	// Units to hold after this call
+	Quantity int64 `json:"quantity"`
+}
+
+type SetAddonPacksResponse struct {
+	// One of: "addon_change".
+	Object string `json:"object"`
+	// `payment_required`: nothing moved yet, pay the invoice at `url` to apply it
+	// One of: "applied", "payment_required".
+	Status string  `json:"status"`
+	URL    *string `json:"url"`
+}
+
 type SetInboxThreadLabelsRequest struct {
 	// Up to 100 label IDs of the inbox: exactly the labels the thread ends up with
 	Labels []string `json:"labels"`
+}
+
+type SetInboxWebhookRequest struct {
+	EndpointID *string `json:"endpoint_id"`
+}
+
+type SetNotificationPreferenceRequest struct {
+	// One of: "email", "slack".
+	Channel string `json:"channel"`
+	Enabled bool   `json:"enabled"`
+	// The notice, as the dashboard's Notifications page lists them One of:
+	// "domain.verified", "domain.lost", "member.joined", "broadcast.sent",
+	// "broadcast.held_quota", "broadcast.held", "broadcast.first_send_held",
+	// "quota", "deliverability", "webhook.failing", "webhook.auto_disabled",
+	// "webhook.backlog", "inbox.attention", "billing.payment_failed",
+	// "billing.plan_activated", "billing.plan_changed",
+	// "billing.cancel_scheduled", "billing.cancel_reminder", "billing.downgraded".
+	Key string `json:"key"`
+}
+
+type SetNotificationPreferenceResponse struct {
+	// One of: "email", "slack".
+	Channel string `json:"channel"`
+	Enabled bool   `json:"enabled"`
+	Key     string `json:"key"`
+	// One of: "notification_preference".
+	Object string `json:"object"`
+}
+
+type SetOverageRequest struct {
+	Enabled bool `json:"enabled"`
 }
 
 type ShareEmailRequest struct {
@@ -2504,6 +2982,44 @@ type SuppressionIDResponse struct {
 	Object string `json:"object"`
 }
 
+type Team struct {
+	// The team's own content retention window; null follows the instance's
+	DataRetentionDays *int64 `json:"data_retention_days"`
+	Name              string `json:"name"`
+	// One of: "team".
+	Object string `json:"object"`
+	// The window that applies now
+	RetentionDays int64 `json:"retention_days"`
+	// The windows `data_retention_days` may take
+	RetentionOptions []int64 `json:"retention_options"`
+	// The time zone the team's days are counted in; null follows UTC
+	TimeZone *string `json:"time_zone"`
+}
+
+type TeamInvitation struct {
+	CreatedAt string `json:"created_at"`
+	Email     string `json:"email"`
+	ExpiresAt string `json:"expires_at"`
+	ID        string `json:"id"`
+	// One of: "invitation".
+	Object string `json:"object"`
+	// One of: "owner", "admin", "developer", "marketing".
+	Role string `json:"role"`
+}
+
+type TeamMember struct {
+	Email string `json:"email"`
+	// The latest time a session of theirs was used
+	LastActiveAt *string `json:"last_active_at"`
+	Name         string  `json:"name"`
+	// One of: "member".
+	Object string `json:"object"`
+	// One of: "owner", "admin", "developer", "marketing".
+	Role             string `json:"role"`
+	TwoFactorEnabled *bool  `json:"two_factor_enabled"`
+	UserID           string `json:"user_id"`
+}
+
 type TemplateIDResponse struct {
 	ID string `json:"id"`
 	// One of: "template".
@@ -2529,6 +3045,23 @@ type TemplateVariableInput struct {
 	Type string `json:"type"`
 }
 
+type TestBroadcastResponse struct {
+	// The test email's id
+	ID string `json:"id"`
+	// One of: "broadcast_test".
+	Object string `json:"object"`
+	To     string `json:"to"`
+}
+
+type TestWebhookResponse struct {
+	DeliveryID string `json:"delivery_id"`
+	// One of: "webhook_test".
+	Object string `json:"object"`
+	// Whether the endpoint answered 2xx
+	Ok           bool   `json:"ok"`
+	ResponseCode *int64 `json:"response_code"`
+}
+
 type TopicIDResponse struct {
 	ID string `json:"id"`
 }
@@ -2545,6 +3078,14 @@ type TopicResponse struct {
 	Name     string  `json:"name"`
 	// One of: "private", "public".
 	Visibility string `json:"visibility"`
+}
+
+type UnscheduleBroadcastResponse struct {
+	ID string `json:"id"`
+	// One of: "broadcast".
+	Object string `json:"object"`
+	// One of: "draft".
+	Status string `json:"status"`
 }
 
 type UnshareEmailResponse struct {
@@ -2815,6 +3356,12 @@ type UpdateInboxLabelRequest struct {
 }
 
 type UpdateInboxRequest struct {
+	// BillionSend extension: an ISO 8601 time from which the inbox takes no mail
+	// (senders get 550 5.2.1) and sends none (403 inbox_deactivated); a past time
+	// stops it at once, null resumes it. What it holds stays readable. Changing
+	// it, to stop, postpone or resume, needs the owner, admin or developer role or
+	// a full access team key.
+	DeactivateAt *Nullable[string] `json:"deactivate_at,omitempty"`
 	// BillionSend extension: a new lifetime counted from now, "1h" to "365d"; null
 	// never expires
 	ExpiresIn *Nullable[string] `json:"expires_in,omitempty"`
@@ -2823,6 +3370,11 @@ type UpdateInboxRequest struct {
 	// unavailable).
 	FromName *string `json:"from_name,omitempty"`
 	Name     *string `json:"name,omitempty"`
+	// BillionSend extension: plain text, up to 2,000 characters, added to every
+	// email the inbox sends (replies, forwards, new messages, drafts, SMTP, POST
+	// /emails), never to the copies it forwards to its owners. "" or null removes
+	// it.
+	Signature *Nullable[string] `json:"signature,omitempty"`
 }
 
 type UpdateInboxThreadRequest struct {
@@ -2841,6 +3393,25 @@ type UpdateSegmentRequest struct {
 	DomainID *Nullable[string] `json:"domain_id,omitempty"`
 	Filter   *SegmentFilter    `json:"filter,omitempty"`
 	Name     *string           `json:"name,omitempty"`
+}
+
+type UpdateTeamMemberRequest struct {
+	// One of: "owner", "admin", "developer", "marketing".
+	Role string `json:"role"`
+}
+
+type UpdateTeamMemberResponse struct {
+	// One of: "member".
+	Object string `json:"object"`
+	// One of: "owner", "admin", "developer", "marketing".
+	Role   string `json:"role"`
+	UserID string `json:"user_id"`
+}
+
+type UpdateTeamRequest struct {
+	DataRetentionDays *Nullable[int64]  `json:"data_retention_days,omitempty"`
+	Name              *string           `json:"name,omitempty"`
+	TimeZone          *Nullable[string] `json:"time_zone,omitempty"`
 }
 
 type UpdateTemplateRequest struct {
@@ -2881,6 +3452,8 @@ type UpdateWebhookRequest struct {
 	// "email.failed", "email.suppressed", "email.opened", "email.clicked",
 	// "email.prefetched", "email.received", "deliverability.warning",
 	// "deliverability.paused", "quota.warning", "quota.reached", "quota.paused",
+	// "plan_limit.warning", "plan_limit.reached", "receiving.warning",
+	// "receiving.reached", "receiving.overage_started", "billing.payment_due",
 	// "contact.created", "contact.updated", "contact.deleted",
 	// "contact.topics.updated", "contact.unsubscribed", "contact.resubscribed",
 	// "suppression.added", "suppression.removed", "domain.created",
@@ -2921,7 +3494,10 @@ type UsageResponse struct {
 	Plan *string `json:"plan"`
 	// Every key shares a larger team-wide budget as well
 	RateLimit UsageResponseRateLimit `json:"rate_limit"`
-	Segments  UsageResponseSegments  `json:"segments"`
+	// BillionSend extension: received mail against its own allowance; null where
+	// this deployment takes no mail
+	Receiving *UsageResponseReceiving `json:"receiving"`
+	Segments  UsageResponseSegments   `json:"segments"`
 	// BillionSend extension: deep verification of contacts this quota month
 	Verification     UsageResponseVerification     `json:"verification"`
 	WebhookEndpoints UsageResponseWebhookEndpoints `json:"webhook_endpoints"`
@@ -3000,6 +3576,13 @@ type VerificationRun struct {
 	Total int64 `json:"total"`
 }
 
+type VerifyDomainRequest struct {
+	// Limit the check to the named record kinds. `forge` needs Forge enabled on
+	// the domain, which BillionSend never offers, so it answers 409
+	// forge_not_enabled. One of: "forge".
+	Scope []string `json:"scope,omitempty"`
+}
+
 type WebhookIDResponse struct {
 	ID string `json:"id"`
 	// One of: "webhook".
@@ -3013,7 +3596,7 @@ type AgentAccountStatusClaim struct {
 	MailsLeft int64 `json:"mails_left"`
 }
 
-// Set while the account is unclaimed
+// Set while the account is `unclaimed`; a `paid` account has its plan's limits
 type AgentAccountStatusLimits struct {
 	EmailsPerDay int64 `json:"emails_per_day"`
 	Inboxes      int64 `json:"inboxes"`
@@ -3024,6 +3607,49 @@ type AgentAccountStatusLimits struct {
 	// Emails the inbox may receive per rolling hour; past it the sender is told to
 	// retry
 	ReceivedPerInboxPerHour int64 `json:"received_per_inbox_per_hour"`
+}
+
+// The invoice to pay with `POST /agent/billing/invoice`, or null
+type AgentBillingPaymentDue struct {
+	AmountCents int64 `json:"amount_cents"`
+	// When the plan is canceled if the invoice is still unpaid
+	CancelAfter *string `json:"cancel_after"`
+	Currency    string  `json:"currency"`
+	DueDate     *string `json:"due_date"`
+	InvoiceID   string  `json:"invoice_id"`
+}
+
+type AgentBillingPaymentsItem struct {
+	AmountCents int64  `json:"amount_cents"`
+	CreatedAt   string `json:"created_at"`
+	ID          string `json:"id"`
+	// One of: "plan", "invoice".
+	Kind string `json:"kind"`
+	// One of: "challenged", "paid", "activated", "refunded", "failed", "expired".
+	Status string `json:"status"`
+}
+
+// What the account has now
+type AgentBillingPlan struct {
+	// When the plan ends if it was set to cancel
+	CancelAt         *string `json:"cancel_at"`
+	CurrentPeriodEnd *string `json:"current_period_end"`
+	// How the plan bills now; null on Free One of: "month", "year".
+	Interval *string `json:"interval"`
+	// One of: "free", "starter", "pro", "scale".
+	Plan string `json:"plan"`
+	Rung string `json:"rung"`
+	// The subscription's status: none, active, past_due, canceled
+	Status string `json:"status"`
+}
+
+type AgentBillingPlansItem struct {
+	IncludedEmails    int64 `json:"included_emails"`
+	MonthlyPriceCents int64 `json:"monthly_price_cents"`
+	// One of: "starter", "pro", "scale".
+	Plan             string `json:"plan"`
+	Rung             string `json:"rung"`
+	YearlyPriceCents int64  `json:"yearly_price_cents"`
 }
 
 type AgentSignupResponseClaim struct {
@@ -3154,6 +3780,13 @@ type BatchRemoveSuppressionsResponseNotRemovedItem struct {
 	Reason string `json:"reason"`
 }
 
+// A scheduled move to a lower plan or to monthly billing
+type BillingPending struct {
+	// One of: "month", "year".
+	Interval *string `json:"interval"`
+	Rung     string  `json:"rung"`
+}
+
 type ClientEngagementResponseDataItem struct {
 	// Pixel fetches by machines (scanners, prefetches)
 	BotOpened int64 `json:"bot_opened"`
@@ -3251,6 +3884,9 @@ type CreateDomainResponseRecordsItem struct {
 	// of: "none", "quarantine", "reject".
 	Policy   *string  `json:"policy,omitempty"`
 	Priority *float64 `json:"priority,omitempty"`
+	// Every record must be DNS only: on Cloudflare keep the grey cloud, a proxied
+	// record cannot be verified. One of: "disable".
+	ProxyStatus string `json:"proxy_status"`
 	// Which record this is: DKIM, SPF (the MAIL FROM MX and TXT rows), DMARC,
 	// Tracking (the tracking subdomain's CNAME, present once a tracking subdomain
 	// is set), Unsubscribe (the unsubscribe subdomain's CNAME, present once an
@@ -3262,6 +3898,9 @@ type CreateDomainResponseRecordsItem struct {
 	// FROM records are missing goes out with the provider's own return path, and
 	// DMARC still aligns on DKIM.
 	Record string `json:"record"`
+	// Every record is a plain record answered the same everywhere (Route 53's
+	// simple routing policy). One of: "simple".
+	RoutingPolicy string `json:"routing_policy"`
 	// not_started | pending | verified | failed. DKIM and SPF rows combine public
 	// DNS with the provider's verification: found in DNS but not yet confirmed
 	// reads pending, a different published value reads failed, no record reads
@@ -3321,6 +3960,13 @@ type DomainClaimRecord struct {
 	// One of: "TXT".
 	Type  string `json:"type"`
 	Value string `json:"value"`
+}
+
+// The DNS provider the domain's zone is on, when it could be found
+type DomainConnectResponseProvider struct {
+	DisplayName string `json:"display_name"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
 }
 
 type EmailInsightsResponseChecksItem struct {
@@ -3424,6 +4070,9 @@ type GetDomainResponseRecordsItem struct {
 	// of: "none", "quarantine", "reject".
 	Policy   *string  `json:"policy,omitempty"`
 	Priority *float64 `json:"priority,omitempty"`
+	// Every record must be DNS only: on Cloudflare keep the grey cloud, a proxied
+	// record cannot be verified. One of: "disable".
+	ProxyStatus string `json:"proxy_status"`
 	// Which record this is: DKIM, SPF (the MAIL FROM MX and TXT rows), DMARC,
 	// Tracking (the tracking subdomain's CNAME, present once a tracking subdomain
 	// is set), Unsubscribe (the unsubscribe subdomain's CNAME, present once an
@@ -3435,6 +4084,9 @@ type GetDomainResponseRecordsItem struct {
 	// FROM records are missing goes out with the provider's own return path, and
 	// DMARC still aligns on DKIM.
 	Record string `json:"record"`
+	// Every record is a plain record answered the same everywhere (Route 53's
+	// simple routing policy). One of: "simple".
+	RoutingPolicy string `json:"routing_policy"`
 	// not_started | pending | verified | failed. DKIM and SPF rows combine public
 	// DNS with the provider's verification: found in DNS but not yet confirmed
 	// reads pending, a different published value reads failed, no record reads
@@ -3654,6 +4306,9 @@ type ListAutomationRunsResponseDataItem struct {
 	StartedAt   *string `json:"started_at"`
 	// One of: "running", "completed", "failed", "cancelled".
 	Status string `json:"status"`
+	// Why the run is in that state, in a sentence: the step a running run is at,
+	// the message and step of a failure, who or what cancelled it.
+	StatusReason string `json:"status_reason"`
 }
 
 type ListAutomationsResponseDataItem struct {
@@ -3950,6 +4605,7 @@ type ListInboxThreadsResponseDataItem struct {
 
 type ListInboxesResponseDataItem struct {
 	CreatedAt    string  `json:"created_at"`
+	DeactivateAt *string `json:"deactivate_at"`
 	EmailAddress string  `json:"email_address"`
 	ExpiresAt    *string `json:"expires_at"`
 	FromName     *string `json:"from_name"`
@@ -3961,6 +4617,21 @@ type ListInboxesResponseDataItem struct {
 	Shared       bool    `json:"shared"`
 	Unread       int64   `json:"unread"`
 	UpdatedAt    string  `json:"updated_at"`
+}
+
+type ListInvoicesResponseDataItem struct {
+	// In the currency's minor units
+	AmountDue        int64   `json:"amount_due"`
+	AmountPaid       int64   `json:"amount_paid"`
+	CreatedAt        string  `json:"created_at"`
+	Currency         string  `json:"currency"`
+	HostedInvoiceURL *string `json:"hosted_invoice_url"`
+	ID               string  `json:"id"`
+	InvoicePDF       *string `json:"invoice_pdf"`
+	Number           *string `json:"number"`
+	PeriodEnd        string  `json:"period_end"`
+	PeriodStart      string  `json:"period_start"`
+	Status           *string `json:"status"`
 }
 
 type ListLogsResponseDataItem struct {
@@ -3975,6 +4646,18 @@ type ListLogsResponseDataItem struct {
 	// The caller's User-Agent header, cut to 512 characters; null when the request
 	// sent none
 	UserAgent *string `json:"user_agent"`
+}
+
+type ListPlansResponseDataItem struct {
+	IncludedEmails    int64  `json:"included_emails"`
+	MonthlyPriceCents int64  `json:"monthly_price_cents"`
+	OverageCentsPer1k *int64 `json:"overage_cents_per_1k"`
+	// One of: "free", "starter", "pro", "scale".
+	Plan string `json:"plan"`
+	// One of: "day", "month".
+	QuotaPeriod      string `json:"quota_period"`
+	Rung             string `json:"rung"`
+	YearlyPriceCents *int64 `json:"yearly_price_cents"`
 }
 
 type ListQuarantinedEmailsResponseDataItem struct {
@@ -4110,8 +4793,8 @@ type ListTemplatesResponseDataItem struct {
 	CreatedAt   string  `json:"created_at"`
 	ID          string  `json:"id"`
 	Name        string  `json:"name"`
-	PublishedAt string  `json:"published_at"`
-	// One of: "published".
+	PublishedAt *string `json:"published_at"`
+	// One of: "draft", "published".
 	Status    string `json:"status"`
 	UpdatedAt string `json:"updated_at"`
 }
@@ -4197,6 +4880,17 @@ type ListWebhooksResponseDataItem struct {
 	InboxIDs []string `json:"inbox_ids"`
 	// One of: "enabled", "disabled".
 	Status string `json:"status"`
+}
+
+type NotificationSettingsExtraAddressesItem struct {
+	ConfirmedAt *string `json:"confirmed_at"`
+	Email       string  `json:"email"`
+	ID          string  `json:"id"`
+}
+
+type NotificationSettingsOwnersItem struct {
+	Email string `json:"email"`
+	Name  string `json:"name"`
 }
 
 type OAuthGrantClient struct {
@@ -4479,6 +5173,30 @@ type UsageResponseRateLimit struct {
 	Limit int64 `json:"limit"`
 }
 
+// BillionSend extension: received mail against its own allowance; null where
+// this deployment takes no mail
+type UsageResponseReceiving struct {
+	// Where receiving stops in that window: the allowance times five while overage
+	// is on, the allowance itself otherwise
+	HardCap *int64 `json:"hard_cap"`
+	// The plan's receiving allowance in that window; null when nothing caps it
+	Limit *int64 `json:"limit"`
+	// Whether messages past the allowance bill instead of being refused; false on
+	// Free
+	OverageEnabled bool `json:"overage_enabled"`
+	// Messages past the allowance this period (they bill while overage is on)
+	OverageUsed int64 `json:"overage_used"`
+	// The window `used` counts: the UTC day or the billing period One of: "day",
+	// "month".
+	Per string `json:"per"`
+	// What the team's received mail stores now
+	StorageBytes int64 `json:"storage_bytes"`
+	// The plan's storage cap; null when nothing caps it
+	StorageLimitBytes *int64 `json:"storage_limit_bytes"`
+	// Messages received in that window
+	Used int64 `json:"used"`
+}
+
 type UsageResponseSegments struct {
 	// What the plan allows; null when the plan does not cap it
 	Limit *int64 `json:"limit"`
@@ -4704,6 +5422,9 @@ type UpdateAutomationRequestLayoutNodesValue struct {
 
 // The UTC day
 type UsageResponseEmailsDaily struct {
+	// BillionSend extension: `used` split by where the mail came from; the three
+	// add up to `used`
+	ByKind UsageResponseEmailsDailyByKind `json:"by_kind"`
 	// Daily cap of a daily plan (Free), or the operator's per-day ceiling on a
 	// monthly plan; null when nothing caps the day
 	Limit *int64 `json:"limit"`
@@ -4720,6 +5441,9 @@ type UsageResponseEmailsDaily struct {
 // The billing period of a monthly plan; the UTC calendar month on Free and on
 // the system plan
 type UsageResponseEmailsMonthly struct {
+	// BillionSend extension: `used` split by where the mail came from; the three
+	// add up to `used`
+	ByKind UsageResponseEmailsMonthlyByKind `json:"by_kind"`
 	// Emails a monthly plan includes per billing period; null on Free, whose daily
 	// cap bounds the month
 	Limit *int64 `json:"limit"`
@@ -4742,6 +5466,28 @@ type UsageResponseEmailsMonthly struct {
 	Used int64 `json:"used"`
 }
 
+// BillionSend extension: `used` split by where the mail came from; the three
+// add up to `used`
+type UsageResponseEmailsDailyByKind struct {
+	// Emails an automation sent
+	Automation int64 `json:"automation"`
+	// Emails a broadcast sent
+	Broadcast int64 `json:"broadcast"`
+	// Emails sent through the API, SMTP, an inbox or a template send
+	Transactional int64 `json:"transactional"`
+}
+
+// BillionSend extension: `used` split by where the mail came from; the three
+// add up to `used`
+type UsageResponseEmailsMonthlyByKind struct {
+	// Emails an automation sent
+	Automation int64 `json:"automation"`
+	// Emails a broadcast sent
+	Broadcast int64 `json:"broadcast"`
+	// Emails sent through the API, SMTP, an inbox or a template send
+	Transactional int64 `json:"transactional"`
+}
+
 type EmailsMetricsGetResponse struct {
 	Data       []map[string]any `json:"data,omitempty"`
 	Dimensions []string         `json:"dimensions"`
@@ -4753,4 +5499,16 @@ type EmailsMetricsGetResponse struct {
 	Object    string             `json:"object"`
 	StartDate string             `json:"start_date"`
 	Totals    map[string]float64 `json:"totals"`
+}
+
+type InboxesMessagesImportResponse struct {
+	// The ID of the stored email
+	ID string `json:"id"`
+	// One of: "inbox_import".
+	Object string `json:"object"`
+	// duplicate: this inbox already held the same bytes; nothing changed One of:
+	// "imported", "duplicate".
+	Status string `json:"status"`
+	// The thread it is in
+	ThreadID string `json:"thread_id"`
 }

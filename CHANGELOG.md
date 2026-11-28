@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+The OpenAPI snapshot follows the document the API publishes now (243 operations, up from 193), and every one has a method.
+
+### New operations
+
+- `Billing` (`Get`, `Plans.List`, `Plan.Change`, `Addons.Set`, `Overage.Set`, `Portal.Create`, `Invoices.List`, `Subscription.Cancel`, `Subscription.Resume`) and `Agent.Billing` (`Get`, `Subscribe`, `PayInvoice`, `Cancel`). `Billing.Invoices.ListAll` walks the invoices forward from `After`: that list has no `Before`.
+- `Team` (`Get`, `Update`, `Members.List`, `Members.Update`, `Members.Remove`, `Invitations.List`, `Invitations.Create`, `Invitations.Revoke`, `Invitations.SendAgain`) and `Notifications` (`Get`, `Preferences.Set`, `Addresses.Add`, `Addresses.Remove`, `Addresses.SendAgain`).
+- `Exports` (`Create`, `Get`), `Contacts.Unreachable.Remove`, `Domains.Connect`, `Domains.Forge.Enable`, `Webhooks.Test`, `Templates.Versions.Restore`.
+- `Broadcasts` (`Pause`, `Resume`, `Unschedule`, `Test`), `Automations.Runs.Retry` and `Automations.Runs.RetryFailed`, `Events.Inbox.Replay` and `Events.Inbox.ReplayDead`.
+- Inbox settings and mail: `Inboxes.Filters.Set`, `Inboxes.Webhook.Set`, `Inboxes.ForwardAddresses` (`Create`, `List`, `Delete`, `SendConfirmation`), `Inboxes.Threads.Assign` and `Inboxes.Messages.Import`.
+- `Inboxes.Messages.Import` takes the message as bytes (`[]byte`, RFC 5322) and sends it as `message/rfc822`; `ReceivedAt`, `ThreadKey` and `Read` go in `*InboxesMessagesImportParams`. Like a logo upload it is not repeated after a 5xx, a timeout or a dropped connection; a 429 is still retried.
+
+### Changed
+
+- An inbox carries `Signature` and `DeactivateAt`; `UpdateInboxRequest` takes both as `*Nullable[string]` (`null` removes the signature or resumes the inbox). A domain's records carry `RoutingPolicy` and `ProxyStatus`. An automation run carries `StatusReason`. `UsageResponse` carries `Receiving` and the `ByKind` split of the daily and monthly email counts. A template can be a `draft`, and its `PublishedAt` may be nil.
+- `AgentAccountStatus.Status` can be `paid`, and the webhook event enums list the events the API now sends.
+
 ## 0.3.0 (2026-11-28)
 
 The OpenAPI snapshot follows the document the API publishes now (193 operations, up from 186), and every one has a method.

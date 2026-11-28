@@ -159,6 +159,12 @@ func WithResponseHeaders(h *http.Header) RequestOption {
 }
 
 // call describes one operation, as the generated methods fill it in.
+// rawBody is a request body the caller made: its bytes, sent as they are.
+type rawBody struct {
+	contentType string
+	data        []byte
+}
+
 type call struct {
 	operation  string
 	method     string
@@ -298,6 +304,8 @@ func (c *Client) prepare(spec *call, r *requestConfig, stream bool) (*prepared, 
 		contentType := "application/json"
 		if form, ok := spec.body.(multipartBody); ok {
 			p.body, contentType, err = form.encodeMultipart()
+		} else if raw, ok := spec.body.(rawBody); ok {
+			p.body, contentType = raw.data, raw.contentType
 		} else {
 			p.body, err = json.Marshal(spec.body)
 		}

@@ -13,6 +13,7 @@ type services struct {
 	Agent             *AgentService
 	Audiences         *AudiencesService
 	Automations       *AutomationsService
+	Billing           *BillingService
 	Brand             *BrandService
 	BroadcastGroups   *BroadcastGroupsService
 	Broadcasts        *BroadcastsService
@@ -22,11 +23,14 @@ type services struct {
 	Domains           *DomainsService
 	Emails            *EmailsService
 	Events            *EventsService
+	Exports           *ExportsService
 	Inboxes           *InboxesService
 	Logs              *LogsService
+	Notifications     *NotificationsService
 	OAuthGrants       *OAuthGrantsService
 	Segments          *SegmentsService
 	Suppressions      *SuppressionsService
+	Team              *TeamService
 	Templates         *TemplatesService
 	Topics            *TopicsService
 	Unsubscribes      *UnsubscribesService
@@ -40,6 +44,7 @@ func (c *Client) initServices() {
 	c.Agent = newAgentService(c)
 	c.Audiences = newAudiencesService(c)
 	c.Automations = newAutomationsService(c)
+	c.Billing = newBillingService(c)
 	c.Brand = newBrandService(c)
 	c.BroadcastGroups = newBroadcastGroupsService(c)
 	c.Broadcasts = newBroadcastsService(c)
@@ -49,11 +54,14 @@ func (c *Client) initServices() {
 	c.Domains = newDomainsService(c)
 	c.Emails = newEmailsService(c)
 	c.Events = newEventsService(c)
+	c.Exports = newExportsService(c)
 	c.Inboxes = newInboxesService(c)
 	c.Logs = newLogsService(c)
+	c.Notifications = newNotificationsService(c)
 	c.OAuthGrants = newOAuthGrantsService(c)
 	c.Segments = newSegmentsService(c)
 	c.Suppressions = newSuppressionsService(c)
+	c.Team = newTeamService(c)
 	c.Templates = newTemplatesService(c)
 	c.Topics = newTopicsService(c)
 	c.Unsubscribes = newUnsubscribesService(c)
@@ -159,11 +167,12 @@ func (s *APIKeysService) Update(ctx context.Context, id string, body *UpdateAPIK
 
 // AgentService groups the Agent operations.
 type AgentService struct {
-	client *Client
+	client  *Client
+	Billing *AgentBillingService
 }
 
 func newAgentService(c *Client) *AgentService {
-	return &AgentService{client: c}
+	return &AgentService{client: c, Billing: newAgentBillingService(c)}
 }
 
 // ClaimEmail calls POST /agent/claim-email (agent.claimEmail).
@@ -213,6 +222,96 @@ func (s *AgentService) Signup(ctx context.Context, body *AgentSignupRequest, opt
 func (s *AgentService) Status(ctx context.Context, opts ...RequestOption) (*AgentAccountStatus, error) {
 	out := new(AgentAccountStatus)
 	if err := s.client.do(ctx, &call{operation: "agent.status", method: "GET", path: "/agent/status", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// AgentBillingService groups the Agent Billing operations.
+type AgentBillingService struct {
+	client *Client
+}
+
+func newAgentBillingService(c *Client) *AgentBillingService {
+	return &AgentBillingService{client: c}
+}
+
+// Cancel calls POST /agent/billing/cancel (agent.billing.cancel).
+//
+// # End the plan when the paid period ends
+//
+// BillionSend extension, for an unclaimed account. Ends the plan when the
+// period already paid for ends; nothing is refunded and nothing stops before
+// then. `cancel: false` takes it back.
+func (s *AgentBillingService) Cancel(ctx context.Context, body *AgentPlanCancelRequest, opts ...RequestOption) (*AgentPlanCancel, error) {
+	out := new(AgentPlanCancel)
+	if err := s.client.do(ctx, &call{operation: "agent.billing.cancel", method: "POST", path: "/agent/billing/cancel", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Get calls GET /agent/billing (agent.billing.get).
+//
+// # Get the account's plan and what it owes
+//
+// BillionSend extension, for an account an agent signed up for and nobody has
+// claimed. The plan it has, the plans it can buy and their prices, the invoice
+// that is due (pay it with `POST /agent/billing/invoice`; the plan is canceled
+// 3 days after its due date if it is still unpaid) and the latest payments. A
+// claimed account answers 409 `already_claimed`: it pays in the dashboard.
+func (s *AgentBillingService) Get(ctx context.Context, opts ...RequestOption) (*AgentBilling, error) {
+	out := new(AgentBilling)
+	if err := s.client.do(ctx, &call{operation: "agent.billing.get", method: "GET", path: "/agent/billing", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PayInvoice calls POST /agent/billing/invoice (agent.billing.payInvoice).
+//
+// # Pay the invoice that is due
+//
+// BillionSend extension, for an unclaimed account. Pays the oldest open
+// invoice of the plan (`payment_due` in `GET /agent/billing`) for exactly what
+// it still owes. An invoice left unpaid 3 days past its due date cancels the
+// plan. The payment is a machine payment (https://mpp.dev): without a
+// credential the answer is HTTP 402 with a `WWW-Authenticate: Payment`
+// challenge; pay it (a card through Stripe's Link wallet, or a stablecoin) and
+// repeat the request with the credential in the `Payment-Authorization` header
+// (the `Authorization` header stays your API key). A card payment needs a
+// person to approve it in the Link wallet; a stablecoin payment needs no one
+// (Stripe opens it to US accounts, outside New York, and by request
+// elsewhere).
+func (s *AgentBillingService) PayInvoice(ctx context.Context, opts ...RequestOption) (*AgentBilling, error) {
+	out := new(AgentBilling)
+	if err := s.client.do(ctx, &call{operation: "agent.billing.payInvoice", method: "POST", path: "/agent/billing/invoice", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Subscribe calls POST /agent/billing/plan (agent.billing.subscribe).
+//
+// # Buy a plan
+//
+// BillionSend extension, for an unclaimed account. Buys the plan at the price
+// `GET /agent/billing` lists; once it is applied the account takes the plan's
+// limits and sends from its shared-domain inbox, with no checkout page and no
+// person (a stablecoin payment needs no one at all). The plan is billed by
+// invoice: each period's invoice is due 7 days after it opens, and `POST
+// /agent/billing/invoice` pays it. Overage is off, so sending stops at the
+// plan's included volume. The payment is a machine payment (https://mpp.dev):
+// without a credential the answer is HTTP 402 with a `WWW-Authenticate:
+// Payment` challenge; pay it (a card through Stripe's Link wallet, or a
+// stablecoin) and repeat the request with the credential in the
+// `Payment-Authorization` header (the `Authorization` header stays your API
+// key). A card payment needs a person to approve it in the Link wallet; a
+// stablecoin payment needs no one (Stripe opens it to US accounts, outside New
+// York, and by request elsewhere).
+func (s *AgentBillingService) Subscribe(ctx context.Context, body *AgentPlanRequest, opts ...RequestOption) (*AgentBilling, error) {
+	out := new(AgentBilling)
+	if err := s.client.do(ctx, &call{operation: "agent.billing.subscribe", method: "POST", path: "/agent/billing/plan", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -587,6 +686,274 @@ func (s *AutomationsRunsService) ListAll(ctx context.Context, id string, params 
 		}
 		return page.Data, page.HasMore, nil
 	}, startCursor(params), func(item ListAutomationRunsResponseDataItem) string { return itemID(item) })
+}
+
+// Retry calls POST /automations/{id}/runs/{run_id}/retry (automations.runs.retry).
+//
+// # Retry a run that failed on our side
+//
+// BillionSend extension. Retries one run that failed with an internal error:
+// it goes on from where it stood and the steps it finished are not run again.
+// A run that failed for any other reason, or is not failed, answers 409.
+func (s *AutomationsRunsService) Retry(ctx context.Context, id string, runID string, opts ...RequestOption) (*RetryAutomationRunResponse, error) {
+	out := new(RetryAutomationRunResponse)
+	if err := s.client.do(ctx, &call{operation: "automations.runs.retry", method: "POST", path: "/automations/{id}/runs/{run_id}/retry", pathParams: []string{"id", id, "run_id", runID}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RetryFailed calls POST /automations/{id}/runs/retry-failed (automations.runs.retryFailed).
+//
+// # Retry every run that failed on our side
+//
+// BillionSend extension. Retries every run of the automation that failed with
+// an internal error within the last `days` (all of them without it), each from
+// where it stood.
+func (s *AutomationsRunsService) RetryFailed(ctx context.Context, id string, body *RetryFailedAutomationRunsRequest, opts ...RequestOption) (*RetryFailedAutomationRunsResponse, error) {
+	out := new(RetryFailedAutomationRunsResponse)
+	if err := s.client.do(ctx, &call{operation: "automations.runs.retryFailed", method: "POST", path: "/automations/{id}/runs/retry-failed", pathParams: []string{"id", id}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BillingService groups the Billing operations.
+type BillingService struct {
+	client       *Client
+	Addons       *BillingAddonsService
+	Invoices     *BillingInvoicesService
+	Overage      *BillingOverageService
+	Plan         *BillingPlanService
+	Plans        *BillingPlansService
+	Portal       *BillingPortalService
+	Subscription *BillingSubscriptionService
+}
+
+func newBillingService(c *Client) *BillingService {
+	return &BillingService{client: c, Addons: newBillingAddonsService(c), Invoices: newBillingInvoicesService(c), Overage: newBillingOverageService(c), Plan: newBillingPlanService(c), Plans: newBillingPlansService(c), Portal: newBillingPortalService(c), Subscription: newBillingSubscriptionService(c)}
+}
+
+// Get calls GET /billing (billing.get).
+//
+// # Get the plan and billing period
+//
+// The team's plan, how it bills, the period it renews at, a scheduled move or
+// cancellation, and whether overage is on.
+func (s *BillingService) Get(ctx context.Context, opts ...RequestOption) (*Billing, error) {
+	out := new(Billing)
+	if err := s.client.do(ctx, &call{operation: "billing.get", method: "GET", path: "/billing", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BillingAddonsService groups the Billing Addons operations.
+type BillingAddonsService struct {
+	client *Client
+}
+
+func newBillingAddonsService(c *Client) *BillingAddonsService {
+	return &BillingAddonsService{client: c}
+}
+
+// Set calls PUT /billing/addons (billing.addons.set).
+//
+// # Set the number of add-on packs
+//
+// Sets how many units of one add-on the subscription holds: packs of ten
+// sending domains (`domains`), packs of ten inboxes (`inboxes`), or single
+// dedicated IPs (`dedicated_ips`, Scale plan only, at most 10); 0 removes
+// them. More is charged at once, prorated, and applies when paid
+// (`payment_required` hands back the invoice page when the bank declines);
+// fewer applies at once. Needs a live subscription and the owner or admin
+// role; buying waits out a hold, like moving up a plan.
+func (s *BillingAddonsService) Set(ctx context.Context, body *SetAddonPacksRequest, opts ...RequestOption) (*SetAddonPacksResponse, error) {
+	out := new(SetAddonPacksResponse)
+	if err := s.client.do(ctx, &call{operation: "billing.addons.set", method: "PUT", path: "/billing/addons", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BillingInvoicesService groups the Billing Invoices operations.
+type BillingInvoicesService struct {
+	client *Client
+}
+
+func newBillingInvoicesService(c *Client) *BillingInvoicesService {
+	return &BillingInvoicesService{client: c}
+}
+
+// BillingInvoicesListParams are the query and header parameters of BillingInvoicesList.
+type BillingInvoicesListParams struct {
+	// Invoices per page, newest first
+	Limit *int64 `query:"limit"`
+	// An invoice id: the page that follows it
+	After *string `query:"after"`
+}
+
+// List calls GET /billing/invoices (billing.invoices.list).
+//
+// # List invoices
+//
+// The team's invoices, newest first, with the hosted page and the PDF of each.
+// Needs the owner or admin role.
+func (s *BillingInvoicesService) List(ctx context.Context, params *BillingInvoicesListParams, opts ...RequestOption) (*ListInvoicesResponse, error) {
+	out := new(ListInvoicesResponse)
+	if err := s.client.do(ctx, &call{operation: "billing.invoices.list", method: "GET", path: "/billing/invoices", pathParams: []string{}, idempotent: false, noAuth: false, params: params}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListAll walks every item of List, fetching pages as it goes, forward from
+// params.After. A failed page ends the walk with its error.
+func (s *BillingInvoicesService) ListAll(ctx context.Context, params *BillingInvoicesListParams, opts ...RequestOption) iter.Seq2[ListInvoicesResponseDataItem, error] {
+	return paginate(func(after, before *string) ([]ListInvoicesResponseDataItem, bool, error) {
+		p := BillingInvoicesListParams{}
+		if params != nil {
+			p = *params
+		}
+		p.After = after
+		page, err := s.List(ctx, &p, opts...)
+		if err != nil {
+			return nil, false, err
+		}
+		return page.Data, page.HasMore, nil
+	}, startCursor(params), func(item ListInvoicesResponseDataItem) string { return itemID(item) })
+}
+
+// BillingOverageService groups the Billing Overage operations.
+type BillingOverageService struct {
+	client *Client
+}
+
+func newBillingOverageService(c *Client) *BillingOverageService {
+	return &BillingOverageService{client: c}
+}
+
+// Set calls PUT /billing/overage (billing.overage.set).
+//
+// # Switch overage on or off
+//
+// Overage bills the emails sent past the plan's included volume instead of
+// refusing them. It needs a live monthly subscription. Needs the owner or
+// admin role.
+func (s *BillingOverageService) Set(ctx context.Context, body *SetOverageRequest, opts ...RequestOption) (*OverageResponse, error) {
+	out := new(OverageResponse)
+	if err := s.client.do(ctx, &call{operation: "billing.overage.set", method: "PUT", path: "/billing/overage", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BillingPlanService groups the Billing Plan operations.
+type BillingPlanService struct {
+	client *Client
+}
+
+func newBillingPlanService(c *Client) *BillingPlanService {
+	return &BillingPlanService{client: c}
+}
+
+// Change calls POST /billing/plan (billing.plan.change).
+//
+// # Change the plan
+//
+// Moves the team to another plan or billing interval. With no live
+// subscription the answer is a Checkout page to pay at (`checkout_required`);
+// with one, a move up is charged at once and applies when paid, and a move
+// down applies when the paid period ends. Needs the owner or admin role.
+func (s *BillingPlanService) Change(ctx context.Context, body *PlanChangeRequest, opts ...RequestOption) (*PlanChangeResponse, error) {
+	out := new(PlanChangeResponse)
+	if err := s.client.do(ctx, &call{operation: "billing.plan.change", method: "POST", path: "/billing/plan", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BillingPlansService groups the Billing Plans operations.
+type BillingPlansService struct {
+	client *Client
+}
+
+func newBillingPlansService(c *Client) *BillingPlansService {
+	return &BillingPlansService{client: c}
+}
+
+// List calls GET /billing/plans (billing.plans.list).
+//
+// # List the plans
+//
+// The plans a team can be on, cheapest first, with what each includes and
+// costs.
+func (s *BillingPlansService) List(ctx context.Context, opts ...RequestOption) (*ListPlansResponse, error) {
+	out := new(ListPlansResponse)
+	if err := s.client.do(ctx, &call{operation: "billing.plans.list", method: "GET", path: "/billing/plans", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BillingPortalService groups the Billing Portal operations.
+type BillingPortalService struct {
+	client *Client
+}
+
+func newBillingPortalService(c *Client) *BillingPortalService {
+	return &BillingPortalService{client: c}
+}
+
+// Create calls POST /billing/portal (billing.portal.create).
+//
+// # Open the billing portal
+//
+// A short-lived link to Stripe's customer portal, where the card and the
+// billing details change. Needs the owner or admin role.
+func (s *BillingPortalService) Create(ctx context.Context, opts ...RequestOption) (*PortalSessionResponse, error) {
+	out := new(PortalSessionResponse)
+	if err := s.client.do(ctx, &call{operation: "billing.portal.create", method: "POST", path: "/billing/portal", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BillingSubscriptionService groups the Billing Subscription operations.
+type BillingSubscriptionService struct {
+	client *Client
+}
+
+func newBillingSubscriptionService(c *Client) *BillingSubscriptionService {
+	return &BillingSubscriptionService{client: c}
+}
+
+// Cancel calls POST /billing/cancel (billing.subscription.cancel).
+//
+// # Cancel at the end of the period
+//
+// Ends the subscription when its last paid period ends; the plan stays until
+// then. Needs the owner or admin role.
+func (s *BillingSubscriptionService) Cancel(ctx context.Context, opts ...RequestOption) (*CancelSubscriptionResponse, error) {
+	out := new(CancelSubscriptionResponse)
+	if err := s.client.do(ctx, &call{operation: "billing.subscription.cancel", method: "POST", path: "/billing/cancel", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Resume calls POST /billing/resume (billing.subscription.resume).
+//
+// # Take a cancellation back
+//
+// Takes a scheduled cancellation back: the subscription keeps renewing. Needs
+// the owner or admin role.
+func (s *BillingSubscriptionService) Resume(ctx context.Context, opts ...RequestOption) (*ResumeSubscriptionResponse, error) {
+	out := new(ResumeSubscriptionResponse)
+	if err := s.client.do(ctx, &call{operation: "billing.subscription.resume", method: "POST", path: "/billing/resume", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // BrandService groups the Brand operations.
@@ -967,6 +1334,21 @@ func (s *BroadcastsService) ListAll(ctx context.Context, params *BroadcastsListP
 	}, startCursor(params), func(item ListBroadcastsResponseDataItem) string { return itemID(item) })
 }
 
+// Pause calls POST /broadcasts/{id}/pause (broadcasts.pause).
+//
+// # Pause a sending broadcast
+//
+// BillionSend extension. Stops a broadcast that is sending: rows not yet
+// handed to SES wait, and `POST /broadcasts/{id}/resume` goes on. A broadcast
+// that is not sending answers 400.
+func (s *BroadcastsService) Pause(ctx context.Context, id string, opts ...RequestOption) (*PauseBroadcastResponse, error) {
+	out := new(PauseBroadcastResponse)
+	if err := s.client.do(ctx, &call{operation: "broadcasts.pause", method: "POST", path: "/broadcasts/{id}/pause", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // BroadcastsRecipientsParams are the query and header parameters of BroadcastsRecipients.
 type BroadcastsRecipientsParams struct {
 	// Page size, 1-100 (default 20)
@@ -1025,12 +1407,59 @@ func (s *BroadcastsService) RecipientsAll(ctx context.Context, id string, params
 	}, startCursor(params), func(item ListBroadcastRecipientsResponseDataItem) string { return itemID(item) })
 }
 
+// Resume calls POST /broadcasts/{id}/resume (broadcasts.resume).
+//
+// # Resume a paused broadcast
+//
+// BillionSend extension. Goes on with a broadcast the team paused or the
+// bounce check stopped (which also lets go what a failed first-send review
+// held). A pause BillionSend set is lifted only by BillionSend.
+func (s *BroadcastsService) Resume(ctx context.Context, id string, opts ...RequestOption) (*ResumeBroadcastResponse, error) {
+	out := new(ResumeBroadcastResponse)
+	if err := s.client.do(ctx, &call{operation: "broadcasts.resume", method: "POST", path: "/broadcasts/{id}/resume", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Send calls POST /broadcasts/{id}/send (broadcasts.send).
 //
 // Send a broadcast
 func (s *BroadcastsService) Send(ctx context.Context, id string, body *SendBroadcastRequest, opts ...RequestOption) (*SendBroadcastResponse, error) {
 	out := new(SendBroadcastResponse)
 	if err := s.client.do(ctx, &call{operation: "broadcasts.send", method: "POST", path: "/broadcasts/{id}/send", pathParams: []string{"id", id}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Test calls POST /broadcasts/{id}/test (broadcasts.test).
+//
+// # Send a test of a broadcast
+//
+// BillionSend extension. Sends the broadcast's current content, rendered the
+// way the fan-out renders it (merge fields, preheader, the default unsubscribe
+// footer), to the person behind the key or token, with the subject marked as a
+// test. A real email through the plan's quota; a team may send ten tests an
+// hour.
+func (s *BroadcastsService) Test(ctx context.Context, id string, opts ...RequestOption) (*TestBroadcastResponse, error) {
+	out := new(TestBroadcastResponse)
+	if err := s.client.do(ctx, &call{operation: "broadcasts.test", method: "POST", path: "/broadcasts/{id}/test", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Unschedule calls POST /broadcasts/{id}/unschedule (broadcasts.unschedule).
+//
+// # Withdraw a schedule
+//
+// BillionSend extension. Turns a scheduled broadcast back into a draft to edit
+// it, and deletes the job that was waiting for its time. Only while its time
+// has not come; a broadcast of a group changes only through its group.
+func (s *BroadcastsService) Unschedule(ctx context.Context, id string, opts ...RequestOption) (*UnscheduleBroadcastResponse, error) {
+	out := new(UnscheduleBroadcastResponse)
+	if err := s.client.do(ctx, &call{operation: "broadcasts.unschedule", method: "POST", path: "/broadcasts/{id}/unschedule", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -1147,15 +1576,16 @@ func (s *ContactPropertiesService) Update(ctx context.Context, id string, body *
 
 // ContactsService groups the Contacts operations.
 type ContactsService struct {
-	client   *Client
-	Batch    *ContactsBatchService
-	Imports  *ContactsImportsService
-	Segments *ContactsSegmentsService
-	Topics   *ContactsTopicsService
+	client      *Client
+	Batch       *ContactsBatchService
+	Imports     *ContactsImportsService
+	Segments    *ContactsSegmentsService
+	Topics      *ContactsTopicsService
+	Unreachable *ContactsUnreachableService
 }
 
 func newContactsService(c *Client) *ContactsService {
-	return &ContactsService{client: c, Batch: newContactsBatchService(c), Imports: newContactsImportsService(c), Segments: newContactsSegmentsService(c), Topics: newContactsTopicsService(c)}
+	return &ContactsService{client: c, Batch: newContactsBatchService(c), Imports: newContactsImportsService(c), Segments: newContactsSegmentsService(c), Topics: newContactsTopicsService(c), Unreachable: newContactsUnreachableService(c)}
 }
 
 // Create calls POST /contacts (contacts.create).
@@ -1593,6 +2023,35 @@ func (s *ContactsTopicsService) Update(ctx context.Context, id string, body Upda
 	return out, nil
 }
 
+// ContactsUnreachableService groups the Contacts Unreachable operations.
+type ContactsUnreachableService struct {
+	client *Client
+}
+
+func newContactsUnreachableService(c *Client) *ContactsUnreachableService {
+	return &ContactsUnreachableService{client: c}
+}
+
+// Remove calls POST /contacts/unreachable/delete (contacts.unreachable.remove).
+//
+// # Delete the contacts your mail never reaches
+//
+// Deletes every contact that is unsubscribed from the whole team or covered by
+// a suppression (a hard bounce, a complaint, a manual or invalid-address
+// entry, or an entry for its domain), as a background job in batches. The
+// opt-outs and suppressions stay, so importing the same addresses again is
+// blocked the same; it makes room under the plan's contact limit. A contact
+// that opted out of one sending domain only still receives mail from your
+// other domains and is kept. `pending` says whether batches are left to finish
+// in the background.
+func (s *ContactsUnreachableService) Remove(ctx context.Context, opts ...RequestOption) (*ContactCleanupResponse, error) {
+	out := new(ContactCleanupResponse)
+	if err := s.client.do(ctx, &call{operation: "contacts.unreachable.remove", method: "POST", path: "/contacts/unreachable/delete", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // DeliverabilityService groups the Deliverability operations.
 type DeliverabilityService struct {
 	client *Client
@@ -1621,11 +2080,32 @@ func (s *DeliverabilityService) Get(ctx context.Context, opts ...RequestOption) 
 type DomainsService struct {
 	client          *Client
 	Claims          *DomainsClaimsService
+	Forge           *DomainsForgeService
 	UnsubscribePage *DomainsUnsubscribePageService
 }
 
 func newDomainsService(c *Client) *DomainsService {
-	return &DomainsService{client: c, Claims: newDomainsClaimsService(c), UnsubscribePage: newDomainsUnsubscribePageService(c)}
+	return &DomainsService{client: c, Claims: newDomainsClaimsService(c), Forge: newDomainsForgeService(c), UnsubscribePage: newDomainsUnsubscribePageService(c)}
+}
+
+// Connect calls GET /domains/{id}/connect (domains.connect).
+//
+// # Set up the domain's DNS in one step
+//
+// BillionSend extension: finds the DNS provider the domain's zone is on
+// (Domain Connect) and, when it applies BillionSend's records, returns the
+// link to its confirmation page; the provider writes the DKIM, MAIL FROM and,
+// when the domain receives, MX records once the person confirms there. When it
+// can't (the provider offers no Domain Connect, hasn't taken BillionSend's
+// template, or can't be reached), supported is false and the records of GET
+// /domains/{id} are added by hand as before. Nothing is written by this call,
+// and DMARC is never part of it.
+func (s *DomainsService) Connect(ctx context.Context, id string, opts ...RequestOption) (*DomainConnectResponse, error) {
+	out := new(DomainConnectResponse)
+	if err := s.client.do(ctx, &call{operation: "domains.connect", method: "GET", path: "/domains/{id}/connect", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Create calls POST /domains (domains.create).
@@ -1720,7 +2200,10 @@ func (s *DomainsService) Update(ctx context.Context, id string, body *UpdateDoma
 
 // Verify calls POST /domains/{id}/verify (domains.verify).
 //
-// Verify a domain
+// # Verify a domain
+//
+// The body is optional. `{ "scope": ["forge"] }` asks to check only the Forge
+// records; no domain has Forge enabled, so it answers 409 forge_not_enabled.
 func (s *DomainsService) Verify(ctx context.Context, id string, opts ...RequestOption) (*GetDomainResponse, error) {
 	out := new(GetDomainResponse)
 	if err := s.client.do(ctx, &call{operation: "domains.verify", method: "POST", path: "/domains/{id}/verify", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
@@ -1784,6 +2267,31 @@ func (s *DomainsClaimsService) Get(ctx context.Context, id string, opts ...Reque
 func (s *DomainsClaimsService) Verify(ctx context.Context, id string, opts ...RequestOption) (*DomainClaim, error) {
 	out := new(DomainClaim)
 	if err := s.client.do(ctx, &call{operation: "domains.claims.verify", method: "POST", path: "/domains/{id}/claim/verify", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// DomainsForgeService groups the Domains Forge operations.
+type DomainsForgeService struct {
+	client *Client
+}
+
+func newDomainsForgeService(c *Client) *DomainsForgeService {
+	return &DomainsForgeService{client: c}
+}
+
+// Enable calls POST /domains/{id}/forge (domains.forge.enable).
+//
+// # Enable Forge on a domain
+//
+// The body `{ custom_return_path }` is optional. Forge would move a domain's
+// sending and receiving onto a separate mail infrastructure; BillionSend sends
+// through SES and receives on its own mail servers, so there is nothing to
+// move a domain onto and this always answers 422 forge_unavailable.
+func (s *DomainsForgeService) Enable(ctx context.Context, id string, opts ...RequestOption) (*GetDomainResponse, error) {
+	out := new(GetDomainResponse)
+	if err := s.client.do(ctx, &call{operation: "domains.forge.enable", method: "POST", path: "/domains/{id}/forge", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -2318,6 +2826,12 @@ type EmailsReceivingListParams struct {
 	// means mail that became visible after it (delivered, or released from
 	// screening), and with no cursor it defaults to one minute before the request
 	Since *string `query:"since"`
+	// Only mail received at or after this ISO 8601 date (the start of that UTC
+	// day) or datetime
+	StartDate *string `query:"start_date"`
+	// Only mail received at or before this ISO 8601 datetime; a date alone means
+	// the end of that UTC day
+	EndDate *string `query:"end_date"`
 	// BillionSend extension: only mail delivered into this inbox, by inbox ID or
 	// email address (as in the /inboxes/{inbox_id} paths)
 	InboxID *string `query:"inbox_id"`
@@ -2488,10 +3002,11 @@ func (s *EmailsReceivingAttachmentsService) Text(ctx context.Context, emailID st
 // EventsService groups the Events operations.
 type EventsService struct {
 	client *Client
+	Inbox  *EventsInboxService
 }
 
 func newEventsService(c *Client) *EventsService {
-	return &EventsService{client: c}
+	return &EventsService{client: c, Inbox: newEventsInboxService(c)}
 }
 
 // Create calls POST /events (events.create).
@@ -2621,21 +3136,103 @@ func (s *EventsService) Update(ctx context.Context, idOrName string, body *Updat
 	return out, nil
 }
 
+// EventsInboxService groups the Events Inbox operations.
+type EventsInboxService struct {
+	client *Client
+}
+
+func newEventsInboxService(c *Client) *EventsInboxService {
+	return &EventsInboxService{client: c}
+}
+
+// Replay calls POST /events/inbox/{id}/replay (events.inbox.replay).
+//
+// # Replay one event the matcher gave up on
+//
+// BillionSend extension. Sends one dead or dropped event of the automation
+// event inbox back to the matcher, which starts or wakes the runs that listen
+// for it. Any other event answers 409.
+func (s *EventsInboxService) Replay(ctx context.Context, id string, opts ...RequestOption) (*ReplayEventResponse, error) {
+	out := new(ReplayEventResponse)
+	if err := s.client.do(ctx, &call{operation: "events.inbox.replay", method: "POST", path: "/events/inbox/{id}/replay", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ReplayDead calls POST /events/inbox/replay-dead (events.inbox.replayDead).
+//
+// # Replay every dead event
+//
+// BillionSend extension. Sends every dead event of the last 14 days (the
+// inbox's window) back to the matcher.
+func (s *EventsInboxService) ReplayDead(ctx context.Context, opts ...RequestOption) (*ReplayDeadEventsResponse, error) {
+	out := new(ReplayDeadEventsResponse)
+	if err := s.client.do(ctx, &call{operation: "events.inbox.replayDead", method: "POST", path: "/events/inbox/replay-dead", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ExportsService groups the Exports operations.
+type ExportsService struct {
+	client *Client
+}
+
+func newExportsService(c *Client) *ExportsService {
+	return &ExportsService{client: c}
+}
+
+// Create calls POST /exports (exports.create).
+//
+// # Create an export
+//
+// Asks for one of the dashboard's CSV exports (contacts, opt-outs,
+// suppressions, emails, logs, domains, API keys, automations, broadcast
+// recipients, the audit log). The answer carries the link that downloads it
+// for an hour; the file is read from the live data when the link is opened.
+// Which resources a key may export follows the dashboard's roles. A team may
+// have 20 exports open at once.
+func (s *ExportsService) Create(ctx context.Context, body *CreateExportRequest, opts ...RequestOption) (*Export, error) {
+	out := new(Export)
+	if err := s.client.do(ctx, &call{operation: "exports.create", method: "POST", path: "/exports", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Get calls GET /exports/{id} (exports.get).
+//
+// # Get an export
+//
+// The export's state and, while it is ready, the link that downloads it.
+func (s *ExportsService) Get(ctx context.Context, id string, opts ...RequestOption) (*Export, error) {
+	out := new(Export)
+	if err := s.client.do(ctx, &call{operation: "exports.get", method: "GET", path: "/exports/{id}", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InboxesService groups the Inboxes operations.
 type InboxesService struct {
-	client     *Client
-	Agent      *InboxesAgentService
-	Codes      *InboxesCodesService
-	Drafts     *InboxesDraftsService
-	Events     *InboxesEventsService
-	Labels     *InboxesLabelsService
-	Quarantine *InboxesQuarantineService
-	Safety     *InboxesSafetyService
-	Threads    *InboxesThreadsService
+	client           *Client
+	Agent            *InboxesAgentService
+	Codes            *InboxesCodesService
+	Drafts           *InboxesDraftsService
+	Events           *InboxesEventsService
+	Filters          *InboxesFiltersService
+	ForwardAddresses *InboxesForwardAddressesService
+	Labels           *InboxesLabelsService
+	Messages         *InboxesMessagesService
+	Quarantine       *InboxesQuarantineService
+	Safety           *InboxesSafetyService
+	Threads          *InboxesThreadsService
+	Webhook          *InboxesWebhookService
 }
 
 func newInboxesService(c *Client) *InboxesService {
-	return &InboxesService{client: c, Agent: newInboxesAgentService(c), Codes: newInboxesCodesService(c), Drafts: newInboxesDraftsService(c), Events: newInboxesEventsService(c), Labels: newInboxesLabelsService(c), Quarantine: newInboxesQuarantineService(c), Safety: newInboxesSafetyService(c), Threads: newInboxesThreadsService(c)}
+	return &InboxesService{client: c, Agent: newInboxesAgentService(c), Codes: newInboxesCodesService(c), Drafts: newInboxesDraftsService(c), Events: newInboxesEventsService(c), Filters: newInboxesFiltersService(c), ForwardAddresses: newInboxesForwardAddressesService(c), Labels: newInboxesLabelsService(c), Messages: newInboxesMessagesService(c), Quarantine: newInboxesQuarantineService(c), Safety: newInboxesSafetyService(c), Threads: newInboxesThreadsService(c), Webhook: newInboxesWebhookService(c)}
 }
 
 // Create calls POST /inboxes (inboxes.create).
@@ -2759,9 +3356,11 @@ func (s *InboxesService) Send(ctx context.Context, inboxID string, body *InboxSe
 //
 // # Update an inbox
 //
-// Its name or from_name; BillionSend extension: expires_in, a new lifetime
-// counted from now. On a shared-domain inbox a new from_name is reviewed first
-// (503 while that review is unavailable). Returns the full inbox.
+// Its name or from_name; BillionSend extensions: expires_in, a new lifetime
+// counted from now, signature, added to everything the inbox sends, and
+// deactivate_at, which stops the inbox taking and sending mail without
+// deleting it. On a shared-domain inbox a new from_name is reviewed first (503
+// while that review is unavailable). Returns the full inbox.
 func (s *InboxesService) Update(ctx context.Context, inboxID string, body *UpdateInboxRequest, opts ...RequestOption) (*Inbox, error) {
 	out := new(Inbox)
 	if err := s.client.do(ctx, &call{operation: "inboxes.update", method: "PATCH", path: "/inboxes/{inbox_id}", pathParams: []string{"inbox_id", inboxID}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
@@ -2784,9 +3383,17 @@ func newInboxesAgentService(c *Client) *InboxesAgentService {
 // # Get agent settings
 //
 // The instructions, tone and allowed actions saved for this inbox's agent;
-// empty until a first update. BillionSend stores these settings and runs no
-// agent of its own: your own agent reads them (an inbox-scoped key can read
-// its inbox's) and acts on the inbox through the API or MCP.
+// empty until a first update. With actions switched on, the inbox's built-in
+// agent reads each message delivered into it (not spam, not held, not marked
+// suspicious) and, under these instructions and tone, does only those actions:
+// draft a reply or a forward, put existing labels on the thread, give it to a
+// team member, or file it under spam, archive or trash. It never sends: a
+// draft waits for a person or your own agent, which can also read these
+// settings (an inbox-scoped key can read its inbox's). A forward draft goes
+// only to team members, owner addresses or addresses written in the
+// instructions. Turns are capped per inbox and per team each UTC day by plan;
+// past a cap the message stays as it arrived. Every action is in the inbox
+// activity as the agent, and a webhook it causes carries `source: agent`.
 func (s *InboxesAgentService) Get(ctx context.Context, inboxID string, opts ...RequestOption) (*InboxAgent, error) {
 	out := new(InboxAgent)
 	if err := s.client.do(ctx, &call{operation: "inboxes.agent.get", method: "GET", path: "/inboxes/{inbox_id}/agent", pathParams: []string{"inbox_id", inboxID}, idempotent: false, noAuth: false}, out, opts); err != nil {
@@ -2801,10 +3408,19 @@ func (s *InboxesAgentService) Get(ctx context.Context, inboxID string, opts ...R
 //
 // Saves the instructions, tone and allowed actions of this inbox's agent. Send
 // at least one field; a field left out keeps its value, `null` clears
-// instructions or tone, and `actions` replaces the list. BillionSend stores
-// these settings and runs no agent of its own: your own agent reads them (an
-// inbox-scoped key can read its inbox's) and acts on the inbox through the API
-// or MCP. Needs a developer role; an inbox-scoped key cannot change them.
+// instructions or tone, and `actions` replaces the list. With actions switched
+// on, the inbox's built-in agent reads each message delivered into it (not
+// spam, not held, not marked suspicious) and, under these instructions and
+// tone, does only those actions: draft a reply or a forward, put existing
+// labels on the thread, give it to a team member, or file it under spam,
+// archive or trash. It never sends: a draft waits for a person or your own
+// agent, which can also read these settings (an inbox-scoped key can read its
+// inbox's). A forward draft goes only to team members, owner addresses or
+// addresses written in the instructions. Turns are capped per inbox and per
+// team each UTC day by plan; past a cap the message stays as it arrived. Every
+// action is in the inbox activity as the agent, and a webhook it causes
+// carries `source: agent`. Needs a developer role; an inbox-scoped key cannot
+// change them.
 func (s *InboxesAgentService) Update(ctx context.Context, inboxID string, body *UpdateInboxAgentRequest, opts ...RequestOption) (*UpdateInboxAgentResponse, error) {
 	out := new(UpdateInboxAgentResponse)
 	if err := s.client.do(ctx, &call{operation: "inboxes.agent.update", method: "PATCH", path: "/inboxes/{inbox_id}/agent", pathParams: []string{"inbox_id", inboxID}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
@@ -3081,6 +3697,102 @@ func (s *InboxesEventsService) StreamInbox(ctx context.Context, inboxID string, 
 	return s.client.stream(ctx, &call{operation: "inboxes.events.streamInbox", method: "GET", path: "/inboxes/{inbox_id}/events", pathParams: []string{"inbox_id", inboxID}, idempotent: false, noAuth: false, params: params}, []string{"inbox.deleted", "inbox.expired"}, opts)
 }
 
+// InboxesFiltersService groups the Inboxes Filters operations.
+type InboxesFiltersService struct {
+	client *Client
+}
+
+func newInboxesFiltersService(c *Client) *InboxesFiltersService {
+	return &InboxesFiltersService{client: c}
+}
+
+// Set calls PUT /inboxes/{inbox_id}/filters (inboxes.filters.set).
+//
+// # Set an inbox's receiving filters
+//
+// BillionSend extension: the three filters of what the inbox receives, each
+// one of the dashboard's choices or null for none: reject mail at or above a
+// spam score, strip attachments over a size (MB), and how long the raw message
+// is kept (days). Replaces all three. Needs the owner, admin or developer
+// role.
+func (s *InboxesFiltersService) Set(ctx context.Context, inboxID string, body *ReceivingFilters, opts ...RequestOption) (*InboxFiltersResponse, error) {
+	out := new(InboxFiltersResponse)
+	if err := s.client.do(ctx, &call{operation: "inboxes.filters.set", method: "PUT", path: "/inboxes/{inbox_id}/filters", pathParams: []string{"inbox_id", inboxID}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// InboxesForwardAddressesService groups the Inboxes ForwardAddresses operations.
+type InboxesForwardAddressesService struct {
+	client *Client
+}
+
+func newInboxesForwardAddressesService(c *Client) *InboxesForwardAddressesService {
+	return &InboxesForwardAddressesService{client: c}
+}
+
+// Create calls POST /inboxes/{inbox_id}/forward-addresses (inboxes.forwardAddresses.create).
+//
+// # Add a forward address
+//
+// BillionSend extension: adds an address outside the team and emails it a
+// confirmation link. Nothing is forwarded to it, and forward_to cannot name
+// it, until its person follows the link; following it adds the address to
+// forward_to. An inbox holds up to 5; a team adds up to 20 an hour. Every copy
+// forwarded counts as a sent email in the team's quota. Needs the owner, admin
+// or developer role, or a full access team key.
+func (s *InboxesForwardAddressesService) Create(ctx context.Context, inboxID string, body *CreateInboxForwardAddressRequest, opts ...RequestOption) (*InboxForwardAddress, error) {
+	out := new(InboxForwardAddress)
+	if err := s.client.do(ctx, &call{operation: "inboxes.forwardAddresses.create", method: "POST", path: "/inboxes/{inbox_id}/forward-addresses", pathParams: []string{"inbox_id", inboxID}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Delete calls DELETE /inboxes/{inbox_id}/forward-addresses/{address_id} (inboxes.forwardAddresses.delete).
+//
+// # Remove a forward address
+//
+// BillionSend extension: also takes it out of the inbox's forward_to, so
+// nothing is forwarded to it again. Needs the owner, admin or developer role,
+// or a full access team key.
+func (s *InboxesForwardAddressesService) Delete(ctx context.Context, inboxID string, addressID string, opts ...RequestOption) (*RemoveInboxForwardAddressResponse, error) {
+	out := new(RemoveInboxForwardAddressResponse)
+	if err := s.client.do(ctx, &call{operation: "inboxes.forwardAddresses.delete", method: "DELETE", path: "/inboxes/{inbox_id}/forward-addresses/{address_id}", pathParams: []string{"inbox_id", inboxID, "address_id", addressID}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// List calls GET /inboxes/{inbox_id}/forward-addresses (inboxes.forwardAddresses.list).
+//
+// # List forward addresses
+//
+// BillionSend extension: the addresses outside the team the inbox may forward
+// to, confirmed or waiting for their person's confirmation.
+func (s *InboxesForwardAddressesService) List(ctx context.Context, inboxID string, opts ...RequestOption) (*ListInboxForwardAddressesResponse, error) {
+	out := new(ListInboxForwardAddressesResponse)
+	if err := s.client.do(ctx, &call{operation: "inboxes.forwardAddresses.list", method: "GET", path: "/inboxes/{inbox_id}/forward-addresses", pathParams: []string{"inbox_id", inboxID}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SendConfirmation calls POST /inboxes/{inbox_id}/forward-addresses/{address_id}/confirmation (inboxes.forwardAddresses.sendConfirmation).
+//
+// # Send the confirmation email again
+//
+// BillionSend extension: mails the link again to an address still waiting, at
+// most 5 times in all and 2 minutes apart.
+func (s *InboxesForwardAddressesService) SendConfirmation(ctx context.Context, inboxID string, addressID string, opts ...RequestOption) (*InboxForwardAddress, error) {
+	out := new(InboxForwardAddress)
+	if err := s.client.do(ctx, &call{operation: "inboxes.forwardAddresses.sendConfirmation", method: "POST", path: "/inboxes/{inbox_id}/forward-addresses/{address_id}/confirmation", pathParams: []string{"inbox_id", inboxID, "address_id", addressID}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InboxesLabelsService groups the Inboxes Labels operations.
 type InboxesLabelsService struct {
 	client *Client
@@ -3136,6 +3848,52 @@ func (s *InboxesLabelsService) List(ctx context.Context, inboxID string, opts ..
 func (s *InboxesLabelsService) Update(ctx context.Context, inboxID string, labelID string, body *UpdateInboxLabelRequest, opts ...RequestOption) (*InboxLabel, error) {
 	out := new(InboxLabel)
 	if err := s.client.do(ctx, &call{operation: "inboxes.labels.update", method: "PATCH", path: "/inboxes/{inbox_id}/labels/{label_id}", pathParams: []string{"inbox_id", inboxID, "label_id", labelID}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// InboxesMessagesService groups the Inboxes Messages operations.
+type InboxesMessagesService struct {
+	client *Client
+}
+
+func newInboxesMessagesService(c *Client) *InboxesMessagesService {
+	return &InboxesMessagesService{client: c}
+}
+
+// InboxesMessagesImportParams are the query and header parameters of InboxesMessagesImport.
+type InboxesMessagesImportParams struct {
+	// When the source mailbox received the message (ISO 8601). A time in the
+	// future counts as now.
+	ReceivedAt *string `query:"received_at"`
+	// The source mailbox's id of the thread this message belonged to. Messages
+	// sent with the same key land in one thread of this inbox. Without it the
+	// message is threaded by its References and In-Reply-To headers.
+	ThreadKey *string `query:"thread_key"`
+	// Whether the source mailbox had the message read (default false). One of:
+	// "true", "false".
+	Read *string `query:"read"`
+}
+
+// Import calls POST /inboxes/{inbox_id}/messages/import (inboxes.messages.import).
+//
+// # Import a message
+//
+// Writes one historic message, sent as the request body in RFC 5322 form
+// (`Content-Type: message/rfc822`, at most 25 MiB), into the inbox: for moving
+// a mailbox over from another provider. It is not receiving: the message
+// spends no receiving allowance, is not screened, judged or forwarded, and
+// announces nothing (no `email.received`, no `inbox.*` event, nothing on the
+// stream), but it is searchable, threaded and readable over the thread routes
+// and IMAP like any other message. The plan's message size and storage cap
+// still apply, and a message older than the team's received-mail retention
+// window is refused, since the next retention pass would remove it. Sending
+// the same bytes to the same inbox again changes nothing and answers
+// `duplicate`.
+func (s *InboxesMessagesService) Import(ctx context.Context, inboxID string, body []byte, params *InboxesMessagesImportParams, opts ...RequestOption) (*InboxesMessagesImportResponse, error) {
+	out := new(InboxesMessagesImportResponse)
+	if err := s.client.do(ctx, &call{operation: "inboxes.messages.import", method: "POST", path: "/inboxes/{inbox_id}/messages/import", pathParams: []string{"inbox_id", inboxID}, idempotent: false, noAuth: false, body: rawBody{contentType: "message/rfc822", data: body}, params: params}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -3264,6 +4022,21 @@ type InboxesThreadsService struct {
 
 func newInboxesThreadsService(c *Client) *InboxesThreadsService {
 	return &InboxesThreadsService{client: c, Emails: newInboxesThreadsEmailsService(c), Labels: newInboxesThreadsLabelsService(c)}
+}
+
+// Assign calls PUT /inboxes/{inbox_id}/threads/{thread_id}/assignee (inboxes.threads.assign).
+//
+// # Assign a thread
+//
+// BillionSend extension: gives the thread to a member of the team (`user_id`,
+// as `GET /team/members` lists them), or to nobody with `user_id: null`. Any
+// member's team key may.
+func (s *InboxesThreadsService) Assign(ctx context.Context, inboxID string, threadID string, body *AssignThreadRequest, opts ...RequestOption) (*AssignThreadResponse, error) {
+	out := new(AssignThreadResponse)
+	if err := s.client.do(ctx, &call{operation: "inboxes.threads.assign", method: "PUT", path: "/inboxes/{inbox_id}/threads/{thread_id}/assignee", pathParams: []string{"inbox_id", inboxID, "thread_id", threadID}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Delete calls DELETE /inboxes/{inbox_id}/threads/{thread_id} (inboxes.threads.delete).
@@ -3627,6 +4400,31 @@ func (s *InboxesThreadsLabelsService) Set(ctx context.Context, inboxID string, t
 	return out, nil
 }
 
+// InboxesWebhookService groups the Inboxes Webhook operations.
+type InboxesWebhookService struct {
+	client *Client
+}
+
+func newInboxesWebhookService(c *Client) *InboxesWebhookService {
+	return &InboxesWebhookService{client: c}
+}
+
+// Set calls PUT /inboxes/{inbox_id}/webhook (inboxes.webhook.set).
+//
+// # Choose the webhook that hears an inbox
+//
+// BillionSend extension: makes one enabled webhook endpoint that takes
+// received-mail events the one that hears this inbox's new mail, or none with
+// `endpoint_id: null`. An endpoint that takes every inbox needs no entry and
+// is left alone. Needs the owner, admin or developer role.
+func (s *InboxesWebhookService) Set(ctx context.Context, inboxID string, body *SetInboxWebhookRequest, opts ...RequestOption) (*InboxWebhookResponse, error) {
+	out := new(InboxWebhookResponse)
+	if err := s.client.do(ctx, &call{operation: "inboxes.webhook.set", method: "PUT", path: "/inboxes/{inbox_id}/webhook", pathParams: []string{"inbox_id", inboxID}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // LogsService groups the Logs operations.
 type LogsService struct {
 	client *Client
@@ -3696,6 +4494,109 @@ func (s *LogsService) ListAll(ctx context.Context, params *LogsListParams, opts 
 		}
 		return page.Data, page.HasMore, nil
 	}, startCursor(params), func(item ListLogsResponseDataItem) string { return itemID(item) })
+}
+
+// NotificationsService groups the Notifications operations.
+type NotificationsService struct {
+	client      *Client
+	Addresses   *NotificationsAddressesService
+	Preferences *NotificationsPreferencesService
+}
+
+func newNotificationsService(c *Client) *NotificationsService {
+	return &NotificationsService{client: c, Addresses: newNotificationsAddressesService(c), Preferences: newNotificationsPreferencesService(c)}
+}
+
+// Get calls GET /notifications (notifications.get).
+//
+// # Get notification settings
+//
+// Who hears the team's owner notices (billing, limits, deliverability): the
+// switches of the person behind the request, the owners, and the extra
+// addresses an owner added.
+func (s *NotificationsService) Get(ctx context.Context, opts ...RequestOption) (*NotificationSettings, error) {
+	out := new(NotificationSettings)
+	if err := s.client.do(ctx, &call{operation: "notifications.get", method: "GET", path: "/notifications", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// NotificationsAddressesService groups the Notifications Addresses operations.
+type NotificationsAddressesService struct {
+	client *Client
+}
+
+func newNotificationsAddressesService(c *Client) *NotificationsAddressesService {
+	return &NotificationsAddressesService{client: c}
+}
+
+// Add calls POST /notifications/addresses (notifications.addresses.add).
+//
+// # Add an extra notification address
+//
+// Adds an address (up to five per team) to hear the owner notices besides the
+// owners. It gets a confirmation email and receives nothing until its holder
+// opens the link in it. Owners only.
+func (s *NotificationsAddressesService) Add(ctx context.Context, body *AddNotificationAddressRequest, opts ...RequestOption) (*AddNotificationAddressResponse, error) {
+	out := new(AddNotificationAddressResponse)
+	if err := s.client.do(ctx, &call{operation: "notifications.addresses.add", method: "POST", path: "/notifications/addresses", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Remove calls DELETE /notifications/addresses/{id} (notifications.addresses.remove).
+//
+// # Remove an extra notification address
+//
+// Stops sending the owner notices to an extra address. Owners only. Add one
+// with `POST /notifications/addresses`: the address must confirm itself
+// through a link only its holder receives.
+func (s *NotificationsAddressesService) Remove(ctx context.Context, id string, opts ...RequestOption) (*RemoveNotificationAddressResponse, error) {
+	out := new(RemoveNotificationAddressResponse)
+	if err := s.client.do(ctx, &call{operation: "notifications.addresses.remove", method: "DELETE", path: "/notifications/addresses/{id}", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SendAgain calls POST /notifications/addresses/{id}/send-again (notifications.addresses.sendAgain).
+//
+// # Send an address's confirmation again
+//
+// Mails the confirmation link of an unconfirmed address again: a couple of
+// minutes between sends and five sends per address. Owners only.
+func (s *NotificationsAddressesService) SendAgain(ctx context.Context, id string, opts ...RequestOption) (*SendNotificationAddressAgainResponse, error) {
+	out := new(SendNotificationAddressAgainResponse)
+	if err := s.client.do(ctx, &call{operation: "notifications.addresses.sendAgain", method: "POST", path: "/notifications/addresses/{id}/send-again", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// NotificationsPreferencesService groups the Notifications Preferences operations.
+type NotificationsPreferencesService struct {
+	client *Client
+}
+
+func newNotificationsPreferencesService(c *Client) *NotificationsPreferencesService {
+	return &NotificationsPreferencesService{client: c}
+}
+
+// Set calls PUT /notifications/preferences (notifications.preferences.set).
+//
+// # Switch a notice on or off
+//
+// Sets one switch of the person behind the request (the key's maker, or the
+// signed-in person) for one channel. It applies to every team that person
+// owns.
+func (s *NotificationsPreferencesService) Set(ctx context.Context, body *SetNotificationPreferenceRequest, opts ...RequestOption) (*SetNotificationPreferenceResponse, error) {
+	out := new(SetNotificationPreferenceResponse)
+	if err := s.client.do(ctx, &call{operation: "notifications.preferences.set", method: "PUT", path: "/notifications/preferences", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // OAuthGrantsService groups the OAuthGrants operations.
@@ -4054,13 +4955,175 @@ func (s *SuppressionsBatchService) Remove(ctx context.Context, body *BatchRemove
 	return out, nil
 }
 
-// TemplatesService groups the Templates operations.
-type TemplatesService struct {
+// TeamService groups the Team operations.
+type TeamService struct {
+	client      *Client
+	Invitations *TeamInvitationsService
+	Members     *TeamMembersService
+}
+
+func newTeamService(c *Client) *TeamService {
+	return &TeamService{client: c, Invitations: newTeamInvitationsService(c), Members: newTeamMembersService(c)}
+}
+
+// Get calls GET /team (team.get).
+//
+// # Get the team's settings
+//
+// The team's name, time zone and content retention window.
+func (s *TeamService) Get(ctx context.Context, opts ...RequestOption) (*Team, error) {
+	out := new(Team)
+	if err := s.client.do(ctx, &call{operation: "team.get", method: "GET", path: "/team", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Update calls PATCH /team (team.update).
+//
+// # Change the team's settings
+//
+// Renames the team and sets its time zone and content retention window; send
+// any subset. `time_zone` is an IANA name or null; `data_retention_days` is
+// one of `retention_options` or null. Needs the owner or admin role.
+func (s *TeamService) Update(ctx context.Context, body *UpdateTeamRequest, opts ...RequestOption) (*Team, error) {
+	out := new(Team)
+	if err := s.client.do(ctx, &call{operation: "team.update", method: "PATCH", path: "/team", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// TeamInvitationsService groups the Team Invitations operations.
+type TeamInvitationsService struct {
 	client *Client
 }
 
+func newTeamInvitationsService(c *Client) *TeamInvitationsService {
+	return &TeamInvitationsService{client: c}
+}
+
+// Create calls POST /team/invitations (team.invitations.create).
+//
+// # Invite someone to the team
+//
+// Records an invitation for the address, mails it from BillionSend (the same
+// email the dashboard sends) and answers with the link that accepts it, shown
+// only here. The link expires in 72 hours; a team may start a limited number
+// of invitations a day and a limited number of invitation emails an hour.
+// Disposable addresses are refused. Needs the owner or admin role.
+func (s *TeamInvitationsService) Create(ctx context.Context, body *CreateTeamInvitationRequest, opts ...RequestOption) (*CreatedTeamInvitation, error) {
+	out := new(CreatedTeamInvitation)
+	if err := s.client.do(ctx, &call{operation: "team.invitations.create", method: "POST", path: "/team/invitations", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// List calls GET /team/invitations (team.invitations.list).
+//
+// # List pending invitations
+//
+// The invitations nobody has accepted yet. The accept link is shown once, when
+// the invitation is created, never here. Needs the owner or admin role.
+func (s *TeamInvitationsService) List(ctx context.Context, opts ...RequestOption) (*ListTeamInvitationsResponse, error) {
+	out := new(ListTeamInvitationsResponse)
+	if err := s.client.do(ctx, &call{operation: "team.invitations.list", method: "GET", path: "/team/invitations", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Revoke calls DELETE /team/invitations/{id} (team.invitations.revoke).
+//
+// # Revoke an invitation
+//
+// Deletes a pending invitation: its link stops working and the address can be
+// invited again. Needs the owner or admin role.
+func (s *TeamInvitationsService) Revoke(ctx context.Context, id string, opts ...RequestOption) (*RevokeTeamInvitationResponse, error) {
+	out := new(RevokeTeamInvitationResponse)
+	if err := s.client.do(ctx, &call{operation: "team.invitations.revoke", method: "DELETE", path: "/team/invitations/{id}", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SendAgain calls POST /team/invitations/{id}/send-again (team.invitations.sendAgain).
+//
+// # Send an invitation again
+//
+// Mails the invitation again and renews its expiry to 72 hours. Throttled: a
+// couple of minutes between sends, five sends per invitation (past it, revoke
+// and invite again), and the team's hourly invitation email budget. Needs the
+// owner or admin role.
+func (s *TeamInvitationsService) SendAgain(ctx context.Context, id string, opts ...RequestOption) (*SendTeamInvitationAgainResponse, error) {
+	out := new(SendTeamInvitationAgainResponse)
+	if err := s.client.do(ctx, &call{operation: "team.invitations.sendAgain", method: "POST", path: "/team/invitations/{id}/send-again", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// TeamMembersService groups the Team Members operations.
+type TeamMembersService struct {
+	client *Client
+}
+
+func newTeamMembersService(c *Client) *TeamMembersService {
+	return &TeamMembersService{client: c}
+}
+
+// List calls GET /team/members (team.members.list).
+//
+// # List team members
+//
+// The people on the team with their roles, oldest member first.
+func (s *TeamMembersService) List(ctx context.Context, opts ...RequestOption) (*ListTeamMembersResponse, error) {
+	out := new(ListTeamMembersResponse)
+	if err := s.client.do(ctx, &call{operation: "team.members.list", method: "GET", path: "/team/members", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Remove calls DELETE /team/members/{user_id} (team.members.remove).
+//
+// # Remove a member
+//
+// Takes the person off the team: their keys and grants here stop working,
+// their assigned threads are released and the invitations they sent that
+// nobody accepted are revoked. Only an owner removes an owner, and the team
+// always keeps one. Needs the owner or admin role.
+func (s *TeamMembersService) Remove(ctx context.Context, userID string, opts ...RequestOption) (*RemoveTeamMemberResponse, error) {
+	out := new(RemoveTeamMemberResponse)
+	if err := s.client.do(ctx, &call{operation: "team.members.remove", method: "DELETE", path: "/team/members/{user_id}", pathParams: []string{"user_id", userID}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Update calls PATCH /team/members/{user_id} (team.members.update).
+//
+// # Change a member's role
+//
+// Admins manage every role but owner; only owners touch the owner role. The
+// team always keeps an owner. Needs the owner or admin role.
+func (s *TeamMembersService) Update(ctx context.Context, userID string, body *UpdateTeamMemberRequest, opts ...RequestOption) (*UpdateTeamMemberResponse, error) {
+	out := new(UpdateTeamMemberResponse)
+	if err := s.client.do(ctx, &call{operation: "team.members.update", method: "PATCH", path: "/team/members/{user_id}", pathParams: []string{"user_id", userID}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// TemplatesService groups the Templates operations.
+type TemplatesService struct {
+	client   *Client
+	Versions *TemplatesVersionsService
+}
+
 func newTemplatesService(c *Client) *TemplatesService {
-	return &TemplatesService{client: c}
+	return &TemplatesService{client: c, Versions: newTemplatesVersionsService(c)}
 }
 
 // Create calls POST /templates (templates.create).
@@ -4169,6 +5232,31 @@ func (s *TemplatesService) Publish(ctx context.Context, id string, opts ...Reque
 func (s *TemplatesService) Update(ctx context.Context, id string, body *UpdateTemplateRequest, opts ...RequestOption) (*TemplateIDResponse, error) {
 	out := new(TemplateIDResponse)
 	if err := s.client.do(ctx, &call{operation: "templates.update", method: "PATCH", path: "/templates/{id}", pathParams: []string{"id", id}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// TemplatesVersionsService groups the Templates Versions operations.
+type TemplatesVersionsService struct {
+	client *Client
+}
+
+func newTemplatesVersionsService(c *Client) *TemplatesVersionsService {
+	return &TemplatesVersionsService{client: c}
+}
+
+// Restore calls POST /templates/{id}/versions/{version}/restore (templates.versions.restore).
+//
+// # Restore a template's earlier version
+//
+// BillionSend extension. Puts the template's content back to what one of its
+// saved versions held (name, sender, subject, body, variables). It becomes the
+// template's draft content: publish it with `POST /templates/{id}/publish` for
+// sends to use it.
+func (s *TemplatesVersionsService) Restore(ctx context.Context, id string, version string, opts ...RequestOption) (*TemplateIDResponse, error) {
+	out := new(TemplateIDResponse)
+	if err := s.client.do(ctx, &call{operation: "templates.versions.restore", method: "POST", path: "/templates/{id}/versions/{version}/restore", pathParams: []string{"id", id, "version", version}, idempotent: false, noAuth: false}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -4573,6 +5661,21 @@ func (s *WebhooksService) ListAll(ctx context.Context, params *WebhooksListParam
 func (s *WebhooksService) RotateSigningSecret(ctx context.Context, id string, body *RotateWebhookSecretRequest, opts ...RequestOption) (*RotateWebhookSecretResponse, error) {
 	out := new(RotateWebhookSecretResponse)
 	if err := s.client.do(ctx, &call{operation: "webhooks.rotateSigningSecret", method: "POST", path: "/webhooks/{id}/signing-secret/rotate", pathParams: []string{"id", id}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Test calls POST /webhooks/{id}/test (webhooks.test).
+//
+// # Send a test event to a webhook
+//
+// BillionSend extension. Posts a signed `email.sent` test event (`test: true`)
+// to the endpoint now and answers with its outcome; the delivery is recorded
+// like any other. Only ports 443 and 8443; ten test events a minute per team.
+func (s *WebhooksService) Test(ctx context.Context, id string, opts ...RequestOption) (*TestWebhookResponse, error) {
+	out := new(TestWebhookResponse)
+	if err := s.client.do(ctx, &call{operation: "webhooks.test", method: "POST", path: "/webhooks/{id}/test", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil
