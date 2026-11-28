@@ -2204,9 +2204,9 @@ func (s *DomainsService) Update(ctx context.Context, id string, body *UpdateDoma
 //
 // The body is optional. `{ "scope": ["forge"] }` asks to check only the Forge
 // records; no domain has Forge enabled, so it answers 409 forge_not_enabled.
-func (s *DomainsService) Verify(ctx context.Context, id string, opts ...RequestOption) (*GetDomainResponse, error) {
+func (s *DomainsService) Verify(ctx context.Context, id string, body *VerifyDomainRequest, opts ...RequestOption) (*GetDomainResponse, error) {
 	out := new(GetDomainResponse)
-	if err := s.client.do(ctx, &call{operation: "domains.verify", method: "POST", path: "/domains/{id}/verify", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+	if err := s.client.do(ctx, &call{operation: "domains.verify", method: "POST", path: "/domains/{id}/verify", pathParams: []string{"id", id}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -2289,9 +2289,9 @@ func newDomainsForgeService(c *Client) *DomainsForgeService {
 // sending and receiving onto a separate mail infrastructure; BillionSend sends
 // through SES and receives on its own mail servers, so there is nothing to
 // move a domain onto and this always answers 422 forge_unavailable.
-func (s *DomainsForgeService) Enable(ctx context.Context, id string, opts ...RequestOption) (*GetDomainResponse, error) {
+func (s *DomainsForgeService) Enable(ctx context.Context, id string, body *EnableForgeRequest, opts ...RequestOption) (*GetDomainResponse, error) {
 	out := new(GetDomainResponse)
-	if err := s.client.do(ctx, &call{operation: "domains.forge.enable", method: "POST", path: "/domains/{id}/forge", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+	if err := s.client.do(ctx, &call{operation: "domains.forge.enable", method: "POST", path: "/domains/{id}/forge", pathParams: []string{"id", id}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil

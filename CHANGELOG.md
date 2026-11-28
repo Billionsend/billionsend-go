@@ -15,6 +15,7 @@ The OpenAPI snapshot follows the document the API publishes now (243 operations,
 
 ### Changed
 
+- `Domains.Verify` and `Domains.Forge.Enable` take an optional body (`*VerifyDomainRequest` with `Scope`, `*EnableForgeRequest` with `CustomReturnPath`); pass `nil` for none.
 - An inbox carries `Signature` and `DeactivateAt`; `UpdateInboxRequest` takes both as `*Nullable[string]` (`null` removes the signature or resumes the inbox). A domain's records carry `RoutingPolicy` and `ProxyStatus`. An automation run carries `StatusReason`. `UsageResponse` carries `Receiving` and the `ByKind` split of the daily and monthly email counts. A template can be a `draft`, and its `PublishedAt` may be nil.
 - `AgentAccountStatus.Status` can be `paid`, and the webhook event enums list the events the API now sends.
 

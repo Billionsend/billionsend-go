@@ -96,3 +96,36 @@ func TestPausesAndResumesABroadcast(t *testing.T) {
 		t.Fatalf("%s %s", rec.requests[0].URL.Path, rec.requests[1].URL.Path)
 	}
 }
+
+func TestDomainVerifyAndForgeTakeAnOptionalBody(t *testing.T) {
+	c, rec, _ := testClient(t, func(n int, r *http.Request, w http.ResponseWriter) {
+		jsonAnswer(w, 200, `{"id":"d1"}`)
+	})
+	ctx := context.Background()
+	if _, err := c.Domains.Verify(ctx, "d1", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Domains.Verify(ctx, "d1", &VerifyDomainRequest{Scope: []string{"forge"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Domains.Forge.Enable(ctx, "d1", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Domains.Forge.Enable(ctx, "d1", &EnableForgeRequest{CustomReturnPath: String("bounces")}); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ path, body string }{
+		{"/domains/d1/verify", ""},
+		{"/domains/d1/verify", `{"scope":["forge"]}`},
+		{"/domains/d1/forge", ""},
+		{"/domains/d1/forge", `{"custom_return_path":"bounces"}`},
+	}
+	for i, w := range want {
+		if rec.requests[i].Method != "POST" || rec.requests[i].URL.Path != w.path || rec.bodies[i] != w.body {
+			t.Fatalf("request %d: %s %s %q", i, rec.requests[i].Method, rec.requests[i].URL.Path, rec.bodies[i])
+		}
+	}
+	if rec.requests[0].Header.Get("Content-Type") != "" {
+		t.Fatalf("content type %q on an empty body", rec.requests[0].Header.Get("Content-Type"))
+	}
+}

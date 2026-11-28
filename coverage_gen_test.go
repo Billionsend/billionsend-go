@@ -383,7 +383,7 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		return err
 	},
 	"domains.forge.enable": func(ctx context.Context, c *Client) error {
-		_, err := c.Domains.Forge.Enable(ctx, "p1")
+		_, err := c.Domains.Forge.Enable(ctx, "p1", &EnableForgeRequest{})
 		return err
 	},
 	"domains.get": func(ctx context.Context, c *Client) error {
@@ -407,7 +407,7 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		return err
 	},
 	"domains.verify": func(ctx context.Context, c *Client) error {
-		_, err := c.Domains.Verify(ctx, "p1")
+		_, err := c.Domains.Verify(ctx, "p1", &VerifyDomainRequest{})
 		return err
 	},
 	"emails.attachments.get": func(ctx context.Context, c *Client) error {
