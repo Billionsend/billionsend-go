@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-11-29)
 
 The OpenAPI snapshot follows the document the API publishes now (243 operations, up from 193), and every one has a method.
 
@@ -18,6 +18,7 @@ The OpenAPI snapshot follows the document the API publishes now (243 operations,
 - `Domains.Verify` and `Domains.Forge.Enable` take an optional body (`*VerifyDomainRequest` with `Scope`, `*EnableForgeRequest` with `CustomReturnPath`); pass `nil` for none.
 - An inbox carries `Signature` and `DeactivateAt`; `UpdateInboxRequest` takes both as `*Nullable[string]` (`null` removes the signature or resumes the inbox). A domain's records carry `RoutingPolicy` and `ProxyStatus`. An automation run carries `StatusReason`. `UsageResponse` carries `Receiving` and the `ByKind` split of the daily and monthly email counts. A template can be a `draft`, and its `PublishedAt` may be nil.
 - `AgentAccountStatus.Status` can be `paid`, and the webhook event enums list the events the API now sends.
+- The snapshot also follows the API's tax and deep-verification billing: `POST /agent/billing/plan` can answer 422 `tax_location_unknown`, the estimate of a verification answers `payment_due`, and `POST /verifications` can answer 403 `verification_payment_due`.
 
 ## 0.3.0 (2026-11-28)
 

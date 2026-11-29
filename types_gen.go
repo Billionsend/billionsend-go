@@ -53,13 +53,15 @@ type AgentAccountStatus struct {
 type AgentBilling struct {
 	// One of: "agent_billing".
 	Object string `json:"object"`
-	// The invoice to pay with `POST /agent/billing/invoice`, or null
+	// The oldest open invoice, of the plan or of deep verification, to pay with
+	// `POST /agent/billing/invoice`, or null
 	PaymentDue *AgentBillingPaymentDue `json:"payment_due"`
 	// The latest payments, newest first
 	Payments []AgentBillingPaymentsItem `json:"payments"`
 	// What the account has now
 	Plan AgentBillingPlan `json:"plan"`
-	// The plans that can be bought, at the price the 402 challenge asks
+	// The plans that can be bought, at their list price before tax; the 402
+	// challenge asks for the price with tax included
 	Plans []AgentBillingPlansItem `json:"plans"`
 }
 
@@ -1159,6 +1161,10 @@ type EstimateVerificationResponse struct {
 	InRun int64 `json:"in_run"`
 	// One of: "verification_estimate".
 	Object string `json:"object"`
+	// True while the verification invoice is unpaid: only what the free credit
+	// covers can be verified (a start past it answers `verification_payment_due`)
+	// until it is paid. Sending and the plan are not affected
+	PaymentDue bool `json:"payment_due"`
 	// Contacts the target names
 	Total int64 `json:"total"`
 	// Of them, never verified: what a start would verify (verified ones are
@@ -3609,10 +3615,12 @@ type AgentAccountStatusLimits struct {
 	ReceivedPerInboxPerHour int64 `json:"received_per_inbox_per_hour"`
 }
 
-// The invoice to pay with `POST /agent/billing/invoice`, or null
+// The oldest open invoice, of the plan or of deep verification, to pay with
+// `POST /agent/billing/invoice`, or null
 type AgentBillingPaymentDue struct {
 	AmountCents int64 `json:"amount_cents"`
-	// When the plan is canceled if the invoice is still unpaid
+	// When the plan is canceled if the invoice is still unpaid; null for a
+	// verification invoice, which cancels nothing
 	CancelAfter *string `json:"cancel_after"`
 	Currency    string  `json:"currency"`
 	DueDate     *string `json:"due_date"`
