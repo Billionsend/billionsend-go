@@ -9,6 +9,8 @@ type BatchEmailRequest = []SendEmailRequest
 
 type CreatedTeamInvitation = any
 
+type DeleteCalendarEventResponse = any
+
 type InboxThreadEmail = any
 
 type UpdateContactTopicsRequest = []UpdateContactTopicsRequestValueItem
@@ -131,6 +133,55 @@ type AgentSignupResponse struct {
 	Status string `json:"status"`
 }
 
+type AgentWallet struct {
+	// The wallet that owns the account, lowercase
+	Address string `json:"address"`
+	// What is left to spend, in millionths of a US dollar (1,000,000 = $1.00)
+	BalanceMicros int64 `json:"balance_micros"`
+	// One of: "usd".
+	Currency string `json:"currency"`
+	// What the account gets without paying: used before the balance is
+	FreeAllowance AgentWalletFreeAllowance `json:"free_allowance"`
+	Ledger        []AgentWalletLedgerItem  `json:"ledger"`
+	// The most the balance can buy: sends and received messages in a UTC day (the
+	// Free ones included), and inboxes held in all
+	Limits AgentWalletLimits `json:"limits"`
+	// One of: "agent_wallet".
+	Object string `json:"object"`
+	// Payments received that Stripe has not finished verifying; they are credited
+	// when it has
+	PendingTopups []AgentWalletPendingTopupsItem `json:"pending_topups"`
+	// What the balance pays for, once the Free allowance is used
+	Prices []AgentWalletPricesItem `json:"prices"`
+	// Everything ever credited, in millionths of a dollar
+	ToppedUpMicros int64 `json:"topped_up_micros"`
+	// The amounts a top-up may be, in US dollars
+	TopupAmounts []int64 `json:"topup_amounts"`
+}
+
+type AgentWalletTopup struct {
+	// The account's key, shown once: on a wallet's first top-up, or when `new_key`
+	// asked for one
+	APIKey *string `json:"api_key"`
+	// One of: "agent_wallet_topup".
+	Object    string `json:"object"`
+	PaymentID string `json:"payment_id"`
+	// `processing`: the payment was received and Stripe is still verifying the
+	// transaction; the balance is credited then One of: "credited", "processing".
+	Status string `json:"status"`
+	Wallet any    `json:"wallet"`
+}
+
+type AgentWalletTopupRequest struct {
+	// How much to put on the balance, in whole US dollars, before tax: 5, 10, 20,
+	// 50. The payment asked for is this plus tax, worked out by Stripe Tax from
+	// the address the request came from; the balance is credited this amount
+	Amount int64 `json:"amount"`
+	// A wallet that already has an account is given a new key only when it asks
+	// for one; a first top-up always returns the account's key
+	NewKey *bool `json:"new_key,omitempty"`
+}
+
 type AssignThreadRequest struct {
 	UserID *string `json:"user_id"`
 }
@@ -140,6 +191,29 @@ type AssignThreadResponse struct {
 	Object   string  `json:"object"`
 	ThreadID string  `json:"thread_id"`
 	UserID   *string `json:"user_id"`
+}
+
+type AuthorizeInboxIdentityRequest struct {
+	// The auth_token the waiting page of the sign-in showed, read from your own
+	// browser session
+	AuthToken string `json:"auth_token"`
+	// The app you mean to sign in to: it must be the one the sign-in was started
+	// for
+	ClientID string `json:"client_id"`
+}
+
+type AuthorizeInboxIdentityResponse struct {
+	// The host of the client id: the app being signed in to
+	AppHost  string `json:"app_host"`
+	ClientID string `json:"client_id"`
+	// One of: "inbox_identity_authorization".
+	Object string `json:"object"`
+	// Where the browser that started the sign-in is sent next
+	RedirectHost string   `json:"redirect_host"`
+	Scope        []string `json:"scope"`
+	SignInID     string   `json:"sign_in_id"`
+	// One of: "approved".
+	Status string `json:"status"`
 }
 
 type AutomationConnection struct {
@@ -354,6 +428,128 @@ type BroadcastIDResponse struct {
 	ID string `json:"id"`
 }
 
+type Calendar struct {
+	CreatedAt *string `json:"created_at"`
+	// Also the ETag header; send it as If-Match to change the calendar only if it
+	// is unchanged
+	Etag       string `json:"etag"`
+	EventCount int64  `json:"event_count"`
+	InboxID    string `json:"inbox_id"`
+	// One of: "calendar".
+	Object string `json:"object"`
+	// The IANA time zone events take when they name none
+	Timezone  string  `json:"timezone"`
+	UpdatedAt *string `json:"updated_at"`
+}
+
+type CalendarAttendee struct {
+	Comment *string `json:"comment"`
+	Email   string  `json:"email"`
+	// The invitation mail this person was sent: pending, sent, held (the inbox's
+	// rules kept it as a draft for a person) or failed (error says why); null when
+	// none was asked for
+	Invitation  *CalendarAttendeeInvitation `json:"invitation"`
+	Name        *string                     `json:"name"`
+	RespondedAt *string                     `json:"responded_at"`
+	// One of: "required", "optional".
+	Role string `json:"role"`
+	// One of: "needs_action", "accepted", "declined", "tentative".
+	Status string `json:"status"`
+}
+
+type CalendarEvent struct {
+	AllDay        bool               `json:"all_day"`
+	AttendeeCount int64              `json:"attendee_count"`
+	Attendees     []CalendarAttendee `json:"attendees"`
+	CreatedAt     string             `json:"created_at"`
+	Description   *string            `json:"description"`
+	// The same; an all-day event's is its last day, inclusive
+	End string `json:"end"`
+	// The UTC instant the event ends (an all-day event: the midnight after its
+	// last day)
+	EndAt string `json:"end_at"`
+	Etag  string `json:"etag"`
+	// An event's UUID, or `<series UUID>_<slot>` for one date of a series
+	EventID string `json:"event_id"`
+	// True once the date has a row of its own (edited or answered)
+	IsException bool `json:"is_exception"`
+	// One of: "single", "series", "instance".
+	Kind           string         `json:"kind"`
+	Location       *string        `json:"location"`
+	Metadata       map[string]any `json:"metadata"`
+	OrganizerEmail *string        `json:"organizer_email"`
+	// The received email an `email` event came from
+	OriginEmailID *string `json:"origin_email_id"`
+	// Where the series' rule put this date, before any edit
+	OriginalStart   *string                  `json:"original_start"`
+	OriginalStartAt *string                  `json:"original_start_at"`
+	Recurrence      *CalendarEventRecurrence `json:"recurrence"`
+	// The inbox's own answer, for an invitation it can answer; null otherwise One
+	// of: "needs_action", "accepted", "declined", "tentative".
+	ResponseStatus *string `json:"response_status"`
+	Sequence       int64   `json:"sequence"`
+	SeriesID       *string `json:"series_id"`
+	// api: this inbox organizes it. email: it came from an invitation the inbox
+	// received One of: "api", "email".
+	Source string `json:"source"`
+	// Wall clock in `timezone`: YYYY-MM-DDTHH:mm:ss, or YYYY-MM-DD for an all-day
+	// event
+	Start string `json:"start"`
+	// The UTC instant of `start`
+	StartAt string `json:"start_at"`
+	// One of: "confirmed", "tentative", "cancelled".
+	Status    string `json:"status"`
+	Timezone  string `json:"timezone"`
+	Title     string `json:"title"`
+	Uid       string `json:"uid"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+type CalendarEventItem struct {
+	AllDay        bool   `json:"all_day"`
+	AttendeeCount int64  `json:"attendee_count"`
+	CreatedAt     string `json:"created_at"`
+	// The same; an all-day event's is its last day, inclusive
+	End string `json:"end"`
+	// The UTC instant the event ends (an all-day event: the midnight after its
+	// last day)
+	EndAt string `json:"end_at"`
+	Etag  string `json:"etag"`
+	// An event's UUID, or `<series UUID>_<slot>` for one date of a series
+	EventID string `json:"event_id"`
+	// True once the date has a row of its own (edited or answered)
+	IsException bool `json:"is_exception"`
+	// One of: "single", "series", "instance".
+	Kind           string  `json:"kind"`
+	Location       *string `json:"location"`
+	OrganizerEmail *string `json:"organizer_email"`
+	// The received email an `email` event came from
+	OriginEmailID *string `json:"origin_email_id"`
+	// Where the series' rule put this date, before any edit
+	OriginalStart   *string                      `json:"original_start"`
+	OriginalStartAt *string                      `json:"original_start_at"`
+	Recurrence      *CalendarEventItemRecurrence `json:"recurrence"`
+	// The inbox's own answer, for an invitation it can answer; null otherwise One
+	// of: "needs_action", "accepted", "declined", "tentative".
+	ResponseStatus *string `json:"response_status"`
+	Sequence       int64   `json:"sequence"`
+	SeriesID       *string `json:"series_id"`
+	// api: this inbox organizes it. email: it came from an invitation the inbox
+	// received One of: "api", "email".
+	Source string `json:"source"`
+	// Wall clock in `timezone`: YYYY-MM-DDTHH:mm:ss, or YYYY-MM-DD for an all-day
+	// event
+	Start string `json:"start"`
+	// The UTC instant of `start`
+	StartAt string `json:"start_at"`
+	// One of: "confirmed", "tentative", "cancelled".
+	Status    string `json:"status"`
+	Timezone  string `json:"timezone"`
+	Title     string `json:"title"`
+	Uid       string `json:"uid"`
+	UpdatedAt string `json:"updated_at"`
+}
+
 type CancelAutomationRunResponse struct {
 	ID string `json:"id"`
 	// One of: "automation_run".
@@ -405,6 +601,9 @@ type ClaimDomainRequest struct {
 	// Inject a tracking pixel served from the tracking host and record
 	// email.opened events. Off by default.
 	OpenTracking *bool `json:"open_tracking,omitempty"`
+	// BillionSend extension: the pod the domain lands in once the claim completes.
+	// A key created in a pod claims into its own pod only.
+	PodID *string `json:"pod_id,omitempty"`
 	// The SES region the domain sends from, one of the regions this deployment
 	// serves (the values listed here); without one, the first listed. Any other
 	// region is rejected with 422. Echoed back as the domain's region. One of:
@@ -501,6 +700,12 @@ type CreateAPIKeyRequest struct {
 	Name    string  `json:"name"`
 	// One of: "full_access", "sending_access".
 	Permission *string `json:"permission,omitempty"`
+	// BillionSend extension: creates a pod key, which reaches only that pod's
+	// inboxes, domains, webhook endpoints, keys and mail; every other route
+	// answers 403 restricted_api_key and another pod's objects are not found. A
+	// key created by a pod key is always in the same pod. Can't be combined with
+	// domain_id; with inbox_id the inbox must be the pod's.
+	PodID *string `json:"pod_id,omitempty"`
 }
 
 type CreateAPIKeyResponse struct {
@@ -620,6 +825,28 @@ type CreateBroadcastRequest struct {
 	TopicID *string `json:"topic_id,omitempty"`
 }
 
+type CreateCalendarEventRequest struct {
+	AllDay    *bool                                     `json:"all_day,omitempty"`
+	Attendees []CreateCalendarEventRequestAttendeesItem `json:"attendees,omitempty"`
+	// Makes a retry safe: the same client_id and body returns the first event
+	ClientID    *string `json:"client_id,omitempty"`
+	Description *string `json:"description,omitempty"`
+	End         string  `json:"end"`
+	Location    *string `json:"location,omitempty"`
+	// Your own context, at most 16 KB as JSON; it comes back in every webhook
+	Metadata   map[string]any                        `json:"metadata,omitempty"`
+	Recurrence *CreateCalendarEventRequestRecurrence `json:"recurrence,omitempty"`
+	// Email invitations (or the update) to the attendees: one mail each, through
+	// the inbox's own send rules. Off unless asked
+	SendInvites *bool  `json:"send_invites,omitempty"`
+	Start       string `json:"start"`
+	// One of: "confirmed", "tentative".
+	Status *string `json:"status,omitempty"`
+	// Defaults to the calendar's
+	Timezone *string `json:"timezone,omitempty"`
+	Title    string  `json:"title"`
+}
+
 type CreateContactImportResponse struct {
 	ID string `json:"id"`
 	// One of: "contact_import".
@@ -668,6 +895,9 @@ type CreateDomainRequest struct {
 	// Inject a tracking pixel served from the tracking host and record
 	// email.opened events. Off by default.
 	OpenTracking *bool `json:"open_tracking,omitempty"`
+	// BillionSend extension: add the domain to this pod; only that pod's inboxes
+	// may then be on it. A key created in a pod adds domains to its own pod only.
+	PodID *string `json:"pod_id,omitempty"`
 	// The SES region the domain sends from, one of the regions this deployment
 	// serves (the values listed here); without one, the first listed. Any other
 	// region is rejected with 422. Echoed back as the domain's region. One of:
@@ -704,6 +934,9 @@ type CreateDomainResponse struct {
 	ID            string                           `json:"id"`
 	Name          string                           `json:"name"`
 	OpenTracking  bool                             `json:"open_tracking"`
+	// BillionSend extension: the pod the domain belongs to; null for the team's
+	// own, which every pod's inboxes may use
+	PodID *string `json:"pod_id"`
 	// BillionSend extension: whether mail to an address without an inbox is stored
 	// (true) or refused at RCPT (false)
 	ReceivingCatchAll bool                              `json:"receiving_catch_all"`
@@ -855,7 +1088,12 @@ type CreateInboxRequest struct {
 	Kind *string `json:"kind,omitempty"`
 	// Internal name, 1-320 characters, so any address fits. Defaults to
 	// email_address.
-	Name   *string           `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
+	// BillionSend extension: create the inbox in this pod. It may be on one of the
+	// pod's domains, one of the team's own domains or the team's shared subdomain,
+	// never on another pod's domain. A key created in a pod creates inboxes in its
+	// own pod only.
+	PodID  *string           `json:"pod_id,omitempty"`
 	Safety *InboxSafetyPatch `json:"safety,omitempty"`
 	// BillionSend extension: with email_address omitted, the part before the @ of
 	// the shared-domain address, trimmed and lowercased: 1-64 letters, digits,
@@ -868,6 +1106,15 @@ type CreateInboxRequest struct {
 	// Omitted: a random one. With a domain_id of one of your domains, it is the
 	// part before the @ there, required, under email_address's rule.
 	Username *string `json:"username,omitempty"`
+}
+
+type CreatePodRequest struct {
+	// Your own id for the tenant (letters, digits and . _ : @ -, not shaped like a
+	// UUID). A create with the client_id of a live pod returns that pod (200) and
+	// changes nothing.
+	ClientID *string                 `json:"client_id,omitempty"`
+	Limits   *CreatePodRequestLimits `json:"limits,omitempty"`
+	Name     string                  `json:"name"`
 }
 
 type CreateSegmentRequest struct {
@@ -967,12 +1214,19 @@ type CreateWebhookRequest struct {
 	// "inbox.thread.assigned", "inbox.thread.unassigned",
 	// "inbox.thread.labels.updated", "inbox.email.received", "inbox.email.sent",
 	// "inbox.email.quarantined", "inbox.draft.created", "inbox.draft.updated",
-	// "inbox.draft.sent", "inbox.draft.deleted", "inbox.draft.send_failed".
+	// "inbox.draft.sent", "inbox.draft.deleted", "inbox.draft.send_failed",
+	// "calendar.event.created", "calendar.event.updated",
+	// "calendar.event.deleted", "calendar.event.responded",
+	// "calendar.event.starting", "calendar.event.ending".
 	Events []string `json:"events"`
 	// BillionSend extension: inbox events and email.received reach this endpoint
 	// only for these inboxes of the team (at most 100). null means every inbox.
 	// Omitted: every inbox.
 	InboxIDs []string `json:"inbox_ids,omitempty"`
+	// BillionSend extension: create the endpoint in this pod; it then hears only
+	// the events of that pod's mail and objects, and inbox_ids may name only that
+	// pod's inboxes. A key created in a pod creates endpoints in its own pod only.
+	PodID *string `json:"pod_id,omitempty"`
 	// Signing secret to use instead of minting one: whsec_ followed by base64 of
 	// 24-64 bytes (the Standard Webhooks format). An existing secret carried over
 	// keeps the receiver verifying unchanged; when omitted, a new one is
@@ -1017,12 +1271,15 @@ type DeliverabilityResponse struct {
 	HardBounceRate          float64 `json:"hard_bounce_rate"`
 	InsufficientOutcomeData bool    `json:"insufficient_outcome_data"`
 	// One of: "deliverability".
-	Object           string   `json:"object"`
-	OutcomeScore     *float64 `json:"outcome_score"`
-	Score            *float64 `json:"score"`
-	ScoreVersion     int64    `json:"score_version"`
-	ScoredRecipients int64    `json:"scored_recipients"`
-	WindowDays       int64    `json:"window_days"`
+	Object       string   `json:"object"`
+	OutcomeScore *float64 `json:"outcome_score"`
+	// Each pod with mail in the trailing 7 days, its own standing (BillionSend
+	// extension); empty for a team without pods
+	Pods             []PodDeliverability `json:"pods"`
+	Score            *float64            `json:"score"`
+	ScoreVersion     int64               `json:"score_version"`
+	ScoredRecipients int64               `json:"scored_recipients"`
+	WindowDays       int64               `json:"window_days"`
 }
 
 type DomainClaim struct {
@@ -1376,6 +1633,9 @@ type GetDomainResponse struct {
 	// One of: "domain".
 	Object       string `json:"object"`
 	OpenTracking bool   `json:"open_tracking"`
+	// BillionSend extension: the pod the domain belongs to; null for the team's
+	// own, which every pod's inboxes may use
+	PodID *string `json:"pod_id"`
 	// BillionSend extension: whether mail to an address without an inbox is stored
 	// (true) or refused at RCPT (false)
 	ReceivingCatchAll bool                           `json:"receiving_catch_all"`
@@ -1689,6 +1949,9 @@ type GetWebhookResponse struct {
 	InboxIDs []string `json:"inbox_ids"`
 	// One of: "webhook".
 	Object string `json:"object"`
+	// BillionSend extension: the pod whose events alone the endpoint hears; null
+	// for the team's, which hears every pod's too
+	PodID *string `json:"pod_id"`
 	// While set, deliveries are also signed with the secret this one replaced (a
 	// rotation's overlap window)
 	PreviousSecretExpiresAt *string `json:"previous_secret_expires_at"`
@@ -1720,9 +1983,15 @@ type Inbox struct {
 	Object string `json:"object"`
 	// Drafts waiting for a person
 	PendingApproval int64 `json:"pending_approval"`
+	// BillionSend extension: the pod (docs: Pods) the inbox belongs to; null for
+	// the team's own
+	PodID *string `json:"pod_id"`
 	// Held messages not yet released
 	Quarantined      int64   `json:"quarantined"`
 	ReceivingAddress *string `json:"receiving_address"`
+	// BillionSend extension: whether the inbox's mail is searchable by meaning
+	// (mode=semantic or hybrid on the thread search)
+	SemanticSearch bool `json:"semantic_search"`
 	// On the shared inbox domain
 	Shared bool `json:"shared"`
 	// BillionSend extension: added to every email it sends
@@ -1825,6 +2094,15 @@ type InboxForwardRequest struct {
 	Text *string `json:"text,omitempty"`
 	// An address or a list of them; "Name <address>" works too
 	To any `json:"to"`
+}
+
+type InboxIdentity struct {
+	// The apps (client ids) it may sign in to; empty means any app
+	AllowedClients []string `json:"allowed_clients"`
+	// Whether this inbox may sign in to apps as itself
+	Enabled bool `json:"enabled"`
+	// One of: "inbox_identity".
+	Object string `json:"object"`
 }
 
 type InboxLabel struct {
@@ -2051,6 +2329,12 @@ type ListBroadcastsResponse struct {
 	HasMore bool                             `json:"has_more"`
 	// One of: "list".
 	Object string `json:"object"`
+}
+
+type ListCalendarEventsResponse struct {
+	Count         int64               `json:"count"`
+	Events        []CalendarEventItem `json:"events"`
+	NextPageToken *string             `json:"next_page_token"`
 }
 
 type ListContactImportsResponse struct {
@@ -2354,6 +2638,72 @@ type PlanChangeResponse struct {
 	URL *string `json:"url"`
 }
 
+type Pod struct {
+	// Your own id for the tenant
+	ClientID    *string   `json:"client_id"`
+	CreatedAt   string    `json:"created_at"`
+	DomainCount int64     `json:"domain_count"`
+	ID          string    `json:"id"`
+	InboxCount  int64     `json:"inbox_count"`
+	Limits      PodLimits `json:"limits"`
+	Name        string    `json:"name"`
+	// One of: "pod".
+	Object string `json:"object"`
+	// One of: "active", "suspended".
+	Status string `json:"status"`
+	// Who suspended the pod: the team lifts its own suspension, the platform its
+	// own One of: "team", "platform".
+	SuspendedBy *string `json:"suspended_by"`
+	UpdatedAt   string  `json:"updated_at"`
+}
+
+type PodDeliverability struct {
+	ClientID      *string `json:"client_id"`
+	ComplaintRate float64 `json:"complaint_rate"`
+	Complaints    int64   `json:"complaints"`
+	Delivered     int64   `json:"delivered"`
+	// Emails the pod sent in the window
+	EmailsSent     int64   `json:"emails_sent"`
+	HardBounceRate float64 `json:"hard_bounce_rate"`
+	HardBounces    int64   `json:"hard_bounces"`
+	Name           string  `json:"name"`
+	PodID          string  `json:"pod_id"`
+	// The pod's own standing, judged on its own mail with the team's windows and
+	// lines. paused refuses the pod's new mail (403 pod_sending_paused) while the
+	// team's other pods keep sending One of: "ok", "warning", "paused".
+	Status string `json:"status"`
+	// status, or insufficient while the window holds fewer than 100 sends and no
+	// line has fired One of: "ok", "warning", "paused", "insufficient".
+	Tier       string `json:"tier"`
+	WindowDays int64  `json:"window_days"`
+}
+
+type PodLimits struct {
+	// Emails (recipients) the pod's mail may be accepted for per UTC day; null for
+	// none beyond the team's quota
+	DailySends *int64 `json:"daily_sends"`
+	// Domains the pod may hold; null for none beyond the team's
+	Domains *int64 `json:"domains"`
+	// Live inboxes the pod may hold; null for none beyond the team's
+	Inboxes *int64 `json:"inboxes"`
+	// Emails (recipients) the pod's mail may be accepted for per quota period (the
+	// billing period on a monthly plan); null for none beyond the team's quota
+	PeriodSends *int64 `json:"period_sends"`
+}
+
+type PodUsage struct {
+	// The last 35 UTC days with any activity, oldest first
+	Days           []PodUsageDaysItem     `json:"days"`
+	Deliverability PodUsageDeliverability `json:"deliverability"`
+	Domains        PodUsageDomains        `json:"domains"`
+	Inboxes        PodUsageInboxes        `json:"inboxes"`
+	// One of: "pod_usage".
+	Object string         `json:"object"`
+	Period PodUsagePeriod `json:"period"`
+	PodID  string         `json:"pod_id"`
+	Today  PodUsageToday  `json:"today"`
+}
+
 type PortalSessionResponse struct {
 	// One of: "portal_session".
 	Object string `json:"object"`
@@ -2630,6 +2980,14 @@ type ReplayWebhookEventResponse struct {
 	ID string `json:"id"`
 	// One of: "webhook_event".
 	Object string `json:"object"`
+}
+
+type RespondToCalendarEventRequest struct {
+	Comment *string `json:"comment,omitempty"`
+	// Email the answer to the organizer (default true)
+	SendReply *bool `json:"send_reply,omitempty"`
+	// One of: "accepted", "declined", "tentative".
+	Status string `json:"status"`
 }
 
 type ResumeBroadcastResponse struct {
@@ -3026,6 +3384,55 @@ type TeamMember struct {
 	UserID           string `json:"user_id"`
 }
 
+type TemplateAIDraft struct {
+	Brand TemplateAIDraftBrand `json:"brand"`
+	// A complete, self-contained email (600 px table, inline styles). Merge fields
+	// are {{{NAME}}} tokens. Create a template from it with POST /templates; it
+	// will be an html template, edited as code in the dashboard.
+	HTML string `json:"html"`
+	// One of: "template_draft".
+	Object      string `json:"object"`
+	PreviewText string `json:"preview_text"`
+	// The page that was read, after redirects; null when no url was given.
+	SourcePage *TemplateAIDraftSourcePage `json:"source_page"`
+	Subject    string                     `json:"subject"`
+	Text       string                     `json:"text"`
+	Usage      TemplateAIUsage            `json:"usage"`
+}
+
+type TemplateAIDraftRequest struct {
+	// What the email is for, in your words. Optional when url is given.
+	Prompt *string `json:"prompt,omitempty"`
+	// A page to take the brand, voice and content from: https only, read once as
+	// static HTML. A page that cannot be read refuses the call and costs nothing.
+	URL *string `json:"url,omitempty"`
+}
+
+type TemplateAIReview struct {
+	// ok: the model read the email too. unavailable or capped: only the rule
+	// checks ran (the model could not be reached, or the day's budget is spent).
+	// One of: "ok", "unavailable", "capped".
+	AI       string                         `json:"ai"`
+	Findings []TemplateAIReviewFindingsItem `json:"findings"`
+	// One of: "email_review".
+	Object string          `json:"object"`
+	Usage  TemplateAIUsage `json:"usage"`
+}
+
+type TemplateAIReviewRequest struct {
+	// The email's html, as it will be sent.
+	HTML        string  `json:"html"`
+	PreviewText *string `json:"preview_text,omitempty"`
+	Subject     *string `json:"subject,omitempty"`
+}
+
+type TemplateAIUsage struct {
+	// The team's plan allows this many a day.
+	Limit int64 `json:"limit"`
+	// AI editor calls the team has made today (UTC).
+	Used int64 `json:"used"`
+}
+
 type TemplateIDResponse struct {
 	ID string `json:"id"`
 	// One of: "template".
@@ -3215,6 +3622,31 @@ type UpdateBroadcastRequest struct {
 	TopicID        *Nullable[string] `json:"topic_id,omitempty"`
 }
 
+type UpdateCalendarEventRequest struct {
+	AllDay      *bool                                     `json:"all_day,omitempty"`
+	Attendees   []UpdateCalendarEventRequestAttendeesItem `json:"attendees,omitempty"`
+	Description *Nullable[string]                         `json:"description,omitempty"`
+	End         *string                                   `json:"end,omitempty"`
+	Location    *Nullable[string]                         `json:"location,omitempty"`
+	// Your own context, at most 16 KB as JSON; it comes back in every webhook
+	Metadata map[string]any `json:"metadata,omitempty"`
+	// null makes a series a one-off event
+	Recurrence *Nullable[UpdateCalendarEventRequestRecurrence] `json:"recurrence,omitempty"`
+	// Email invitations (or the update) to the attendees: one mail each, through
+	// the inbox's own send rules. Off unless asked
+	SendInvites *bool   `json:"send_invites,omitempty"`
+	Start       *string `json:"start,omitempty"`
+	// One of: "confirmed", "tentative", "cancelled".
+	Status   *string `json:"status,omitempty"`
+	Timezone *string `json:"timezone,omitempty"`
+	Title    *string `json:"title,omitempty"`
+}
+
+type UpdateCalendarRequest struct {
+	// An IANA time zone name
+	Timezone *string `json:"timezone,omitempty"`
+}
+
 type UpdateContactPropertyRequest struct {
 	FallbackValue any `json:"fallback_value,omitempty"`
 }
@@ -3356,6 +3788,21 @@ type UpdateInboxDraftRequest struct {
 	To any `json:"to,omitempty"`
 }
 
+type UpdateInboxIdentityRequest struct {
+	// The client ids (https addresses the apps control) the inbox may sign in to,
+	// at most 20; replaces the list, empty allows any app
+	AllowedClients []string `json:"allowed_clients,omitempty"`
+	// Turn signing in to apps on or off
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
+type UpdateInboxIdentityResponse struct {
+	Enabled bool   `json:"enabled"`
+	ID      string `json:"id"`
+	// One of: "inbox_identity".
+	Object string `json:"object"`
+}
+
 type UpdateInboxLabelRequest struct {
 	Color *string `json:"color,omitempty"`
 	Name  *string `json:"name,omitempty"`
@@ -3376,6 +3823,14 @@ type UpdateInboxRequest struct {
 	// unavailable).
 	FromName *string `json:"from_name,omitempty"`
 	Name     *string `json:"name,omitempty"`
+	// BillionSend extension: true makes the inbox's mail searchable by meaning
+	// (GET /inboxes/{inbox_id}/threads/search with mode=semantic or hybrid): the
+	// text of each message (subject, sender, the start of the body, attachment
+	// names and text) is sent to an embedding model on Amazon Bedrock and the
+	// vectors are kept in the search store; false stops that and deletes the
+	// inbox's vectors. Off by default. Needs the owner, admin or developer role or
+	// a full access team key.
+	SemanticSearch *bool `json:"semantic_search,omitempty"`
 	// BillionSend extension: plain text, up to 2,000 characters, added to every
 	// email the inbox sends (replies, forwards, new messages, drafts, SMTP, POST
 	// /emails), never to the copies it forwards to its owners. "" or null removes
@@ -3388,6 +3843,15 @@ type UpdateInboxThreadRequest struct {
 	Folder *string `json:"folder,omitempty"`
 	// Marks every message read or unread
 	Read *bool `json:"read,omitempty"`
+}
+
+type UpdatePodRequest struct {
+	Limits *UpdatePodRequestLimits `json:"limits,omitempty"`
+	Name   *string                 `json:"name,omitempty"`
+	// suspended stops the pod's new mail (403 pod_suspended); its mail still
+	// arrives and its keys still authenticate. A suspension the platform set is
+	// lifted only by the platform. One of: "active", "suspended".
+	Status *string `json:"status,omitempty"`
 }
 
 type UpdateSegmentRequest struct {
@@ -3469,7 +3933,10 @@ type UpdateWebhookRequest struct {
 	// "inbox.thread.assigned", "inbox.thread.unassigned",
 	// "inbox.thread.labels.updated", "inbox.email.received", "inbox.email.sent",
 	// "inbox.email.quarantined", "inbox.draft.created", "inbox.draft.updated",
-	// "inbox.draft.sent", "inbox.draft.deleted", "inbox.draft.send_failed".
+	// "inbox.draft.sent", "inbox.draft.deleted", "inbox.draft.send_failed",
+	// "calendar.event.created", "calendar.event.updated",
+	// "calendar.event.deleted", "calendar.event.responded",
+	// "calendar.event.starting", "calendar.event.ending".
 	Events []string `json:"events,omitempty"`
 	// BillionSend extension: inbox events and email.received reach this endpoint
 	// only for these inboxes of the team (at most 100). null means every inbox.
@@ -3631,7 +4098,7 @@ type AgentBillingPaymentsItem struct {
 	AmountCents int64  `json:"amount_cents"`
 	CreatedAt   string `json:"created_at"`
 	ID          string `json:"id"`
-	// One of: "plan", "invoice".
+	// One of: "plan", "invoice", "topup".
 	Kind string `json:"kind"`
 	// One of: "challenged", "paid", "activated", "refunded", "failed", "expired".
 	Status string `json:"status"`
@@ -3678,6 +4145,48 @@ type AgentSignupResponseLimits struct {
 	// Emails the inbox may receive per rolling hour; past it the sender is told to
 	// retry
 	ReceivedPerInboxPerHour int64 `json:"received_per_inbox_per_hour"`
+}
+
+// What the account gets without paying: used before the balance is
+type AgentWalletFreeAllowance struct {
+	EmailsPerDay   int64 `json:"emails_per_day"`
+	Inboxes        int64 `json:"inboxes"`
+	ReceivedPerDay int64 `json:"received_per_day"`
+}
+
+type AgentWalletLedgerItem struct {
+	// Signed: credits are positive, charges negative
+	AmountMicros       int64  `json:"amount_micros"`
+	BalanceAfterMicros int64  `json:"balance_after_micros"`
+	CreatedAt          string `json:"created_at"`
+	ID                 string `json:"id"`
+	Item               string `json:"item"`
+	// One of: "topup", "charge", "refund".
+	Kind  string `json:"kind"`
+	Units int64  `json:"units"`
+}
+
+// The most the balance can buy: sends and received messages in a UTC day (the
+// Free ones included), and inboxes held in all
+type AgentWalletLimits struct {
+	EmailsPerDay   int64 `json:"emails_per_day"`
+	Inboxes        int64 `json:"inboxes"`
+	ReceivedPerDay int64 `json:"received_per_day"`
+}
+
+type AgentWalletPendingTopupsItem struct {
+	AmountCents int64  `json:"amount_cents"`
+	CreatedAt   string `json:"created_at"`
+	ID          string `json:"id"`
+}
+
+type AgentWalletPricesItem struct {
+	// One of: "send", "inbox", "receive", "verify".
+	Item string `json:"item"`
+	// One of: "recipient", "inbox", "message", "address".
+	Per string `json:"per"`
+	// Millionths of a US dollar for one unit
+	PriceMicros int64 `json:"price_micros"`
 }
 
 type AutomationMetricsResponseRuns struct {
@@ -3795,6 +4304,26 @@ type BillingPending struct {
 	Rung     string  `json:"rung"`
 }
 
+// The invitation mail this person was sent: pending, sent, held (the inbox's
+// rules kept it as a draft for a person) or failed (error says why); null when
+// none was asked for
+type CalendarAttendeeInvitation struct {
+	Error    *string `json:"error"`
+	Sequence int64   `json:"sequence"`
+	// One of: "pending", "sent", "held", "failed".
+	Status string `json:"status"`
+}
+
+type CalendarEventRecurrence struct {
+	Exdates []string `json:"exdates"`
+	Rule    string   `json:"rule"`
+}
+
+type CalendarEventItemRecurrence struct {
+	Exdates []string `json:"exdates"`
+	Rule    string   `json:"rule"`
+}
+
 type ClientEngagementResponseDataItem struct {
 	// Pixel fetches by machines (scanners, prefetches)
 	BotOpened int64 `json:"bot_opened"`
@@ -3838,6 +4367,21 @@ type CountryEngagementResponseDataItem struct {
 // meaning; give it together with steps.
 type CreateAutomationRequestLayout struct {
 	Nodes map[string]CreateAutomationRequestLayoutNodesValue `json:"nodes"`
+}
+
+type CreateCalendarEventRequestAttendeesItem struct {
+	Email string  `json:"email"`
+	Name  *string `json:"name,omitempty"`
+	// One of: "required", "optional".
+	Role *string `json:"role,omitempty"`
+}
+
+type CreateCalendarEventRequestRecurrence struct {
+	// Dates the rule produces that do not happen, in the form of `start`
+	Exdates []string `json:"exdates,omitempty"`
+	// An RFC 5545 RRULE: FREQ DAILY, WEEKLY, MONTHLY or YEARLY with INTERVAL,
+	// COUNT or UNTIL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS and WKST
+	Rule string `json:"rule"`
 }
 
 type CreateContactRequestSegmentsItem struct {
@@ -3958,6 +4502,19 @@ type CreateInboxDraftRequestAttachmentsItem struct {
 	ContentType *string `json:"content_type,omitempty"`
 	Filename    any     `json:"filename,omitempty"`
 	Path        *string `json:"path,omitempty"`
+}
+
+type CreatePodRequestLimits struct {
+	// Emails (recipients) the pod's mail may be accepted for per UTC day; null for
+	// none beyond the team's quota
+	DailySends *int64 `json:"daily_sends,omitempty"`
+	// Domains the pod may hold; null for none beyond the team's
+	Domains *int64 `json:"domains,omitempty"`
+	// Live inboxes the pod may hold; null for none beyond the team's
+	Inboxes *int64 `json:"inboxes,omitempty"`
+	// Emails (recipients) the pod's mail may be accepted for per quota period (the
+	// billing period on a monthly plan); null for none beyond the team's quota
+	PeriodSends *int64 `json:"period_sends,omitempty"`
 }
 
 type DomainClaimRecord struct {
@@ -4305,6 +4862,8 @@ type ListAPIKeysResponseDataItem struct {
 	InboxID    *string `json:"inbox_id"`
 	LastUsedAt *string `json:"last_used_at"`
 	Name       string  `json:"name"`
+	// BillionSend extension: the pod the key belongs to, or null
+	PodID *string `json:"pod_id"`
 }
 
 type ListAutomationRunsResponseDataItem struct {
@@ -4480,6 +5039,9 @@ type ListDomainsResponseDataItem struct {
 	ID            string                                  `json:"id"`
 	Name          string                                  `json:"name"`
 	OpenTracking  bool                                    `json:"open_tracking"`
+	// BillionSend extension: the pod the domain belongs to; null for the team's
+	// own, which every pod's inboxes may use
+	PodID *string `json:"pod_id"`
 	// BillionSend extension: whether mail to an address without an inbox is stored
 	// (true) or refused at RCPT (false)
 	ReceivingCatchAll bool `json:"receiving_catch_all"`
@@ -4622,9 +5184,12 @@ type ListInboxesResponseDataItem struct {
 	Kind         string  `json:"kind"`
 	LastReceived *string `json:"last_received"`
 	Name         *string `json:"name"`
-	Shared       bool    `json:"shared"`
-	Unread       int64   `json:"unread"`
-	UpdatedAt    string  `json:"updated_at"`
+	// BillionSend extension: the pod (docs: Pods) the inbox belongs to; null for
+	// the team's own
+	PodID     *string `json:"pod_id"`
+	Shared    bool    `json:"shared"`
+	Unread    int64   `json:"unread"`
+	UpdatedAt string  `json:"updated_at"`
 }
 
 type ListInvoicesResponseDataItem struct {
@@ -4886,6 +5451,9 @@ type ListWebhooksResponseDataItem struct {
 	// BillionSend extension: inbox events and email.received reach this endpoint
 	// only for these inboxes of the team (at most 100). null means every inbox.
 	InboxIDs []string `json:"inbox_ids"`
+	// BillionSend extension: the pod whose events alone the endpoint hears; null
+	// for the team's, which hears every pod's too
+	PodID *string `json:"pod_id"`
 	// One of: "enabled", "disabled".
 	Status string `json:"status"`
 }
@@ -4904,6 +5472,46 @@ type NotificationSettingsOwnersItem struct {
 type OAuthGrantClient struct {
 	LogoURI *string `json:"logo_uri"`
 	Name    string  `json:"name"`
+}
+
+type PodUsageDaysItem struct {
+	Accepted    int64  `json:"accepted"`
+	Bounced     int64  `json:"bounced"`
+	Complained  int64  `json:"complained"`
+	Day         string `json:"day"`
+	Delivered   int64  `json:"delivered"`
+	HardBounced int64  `json:"hard_bounced"`
+	Received    int64  `json:"received"`
+	Sent        int64  `json:"sent"`
+}
+
+type PodUsageDeliverability struct {
+	BounceRate    float64 `json:"bounce_rate"`
+	ComplaintRate float64 `json:"complaint_rate"`
+	// One of: "ok", "warning", "paused".
+	Status string `json:"status"`
+}
+
+type PodUsageDomains struct {
+	Count int64  `json:"count"`
+	Limit *int64 `json:"limit"`
+}
+
+type PodUsageInboxes struct {
+	Count int64  `json:"count"`
+	Limit *int64 `json:"limit"`
+}
+
+type PodUsagePeriod struct {
+	Accepted int64  `json:"accepted"`
+	Limit    *int64 `json:"limit"`
+	Start    string `json:"start"`
+}
+
+type PodUsageToday struct {
+	Accepted int64  `json:"accepted"`
+	Day      string `json:"day"`
+	Limit    *int64 `json:"limit"`
 }
 
 type ReceivedEmailForwardRequestAttachmentsItem struct {
@@ -4943,11 +5551,16 @@ type SearchInboxThreadsResponseDataItem struct {
 	// BillionSend extension, with include_quarantined=true: messages in
 	// quarantine, not yet released; mail still being screened isn't counted. Held
 	// mail never counts as unread
-	Quarantined *int64   `json:"quarantined,omitempty"`
-	Read        bool     `json:"read"`
-	ReceivedAt  string   `json:"received_at"`
-	Subject     *string  `json:"subject"`
-	To          []string `json:"to"`
+	Quarantined *int64 `json:"quarantined,omitempty"`
+	Read        bool   `json:"read"`
+	ReceivedAt  string `json:"received_at"`
+	// BillionSend extension, only for mode semantic and hybrid, whose results are
+	// ordered by it: the cosine similarity (0 to 1) of the best-matching email for
+	// semantic, the fused rank score for hybrid. Not comparable between the two
+	// modes.
+	Score   *float64 `json:"score,omitempty"`
+	Subject *string  `json:"subject"`
+	To      []string `json:"to"`
 }
 
 type SegmentFilterConditionsItem struct {
@@ -5055,11 +5668,56 @@ type StartVerificationResponseRunsItem struct {
 	Total int64  `json:"total"`
 }
 
+type TemplateAIDraftBrand struct {
+	// The button color used.
+	Color *string `json:"color"`
+	// Where the color came from. One of: "team", "page", "none".
+	Source string `json:"source"`
+}
+
+// The page that was read, after redirects; null when no url was given.
+type TemplateAIDraftSourcePage struct {
+	Title *string `json:"title"`
+	URL   string  `json:"url"`
+}
+
+type TemplateAIReviewFindingsItem struct {
+	// One of: "subject_empty", "subject_long", "subject_shouting",
+	// "preview_text_missing", "placeholder_text", "link_empty", "link_insecure",
+	// "example_domain", "image_alt_missing", "typo", "grammar",
+	// "subject_preview_mismatch", "subject_weak", "spammy_wording",
+	// "link_text_mismatch", "tone_inconsistent", "content_unclear".
+	Code    string  `json:"code"`
+	Excerpt *string `json:"excerpt"`
+	// One of: "error", "warning", "info".
+	Level      string  `json:"level"`
+	Message    string  `json:"message"`
+	Suggestion *string `json:"suggestion"`
+	// One of: "subject", "preview_text", "body", "link".
+	Where string `json:"where"`
+}
+
 // BillionSend extension: canvas coordinates, { nodes: { <step key>: { x, y } }
 // }, saved with the steps and read back by GET. Not part of the automation's
 // meaning; give it together with steps.
 type UpdateAutomationRequestLayout struct {
 	Nodes map[string]UpdateAutomationRequestLayoutNodesValue `json:"nodes"`
+}
+
+type UpdateCalendarEventRequestAttendeesItem struct {
+	Email string            `json:"email"`
+	Name  *Nullable[string] `json:"name,omitempty"`
+	// One of: "required", "optional".
+	Role *string `json:"role,omitempty"`
+}
+
+// null makes a series a one-off event
+type UpdateCalendarEventRequestRecurrence struct {
+	// Dates the rule produces that do not happen, in the form of `start`
+	Exdates []string `json:"exdates,omitempty"`
+	// An RFC 5545 RRULE: FREQ DAILY, WEEKLY, MONTHLY or YEARLY with INTERVAL,
+	// COUNT or UNTIL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS and WKST
+	Rule string `json:"rule"`
 }
 
 // What the domain is used for (sending, receiving); omitted fields keep their
@@ -5117,6 +5775,19 @@ type UpdateInboxDraftRequestAttachmentsItem struct {
 	ContentType *string `json:"content_type,omitempty"`
 	Filename    any     `json:"filename,omitempty"`
 	Path        *string `json:"path,omitempty"`
+}
+
+type UpdatePodRequestLimits struct {
+	// Emails (recipients) the pod's mail may be accepted for per UTC day; null for
+	// none beyond the team's quota
+	DailySends *Nullable[int64] `json:"daily_sends,omitempty"`
+	// Domains the pod may hold; null for none beyond the team's
+	Domains *Nullable[int64] `json:"domains,omitempty"`
+	// Live inboxes the pod may hold; null for none beyond the team's
+	Inboxes *Nullable[int64] `json:"inboxes,omitempty"`
+	// Emails (recipients) the pod's mail may be accepted for per quota period (the
+	// billing period on a monthly plan); null for none beyond the team's quota
+	PeriodSends *Nullable[int64] `json:"period_sends,omitempty"`
 }
 
 // BillionSend meters no AI credits: always used 0 and no limit
@@ -5519,4 +6190,19 @@ type InboxesMessagesImportResponse struct {
 	Status string `json:"status"`
 	// The thread it is in
 	ThreadID string `json:"thread_id"`
+}
+
+type PodsListResponse struct {
+	Data    []Pod `json:"data"`
+	HasMore bool  `json:"has_more"`
+	// One of: "list".
+	Object string `json:"object"`
+}
+
+type PodsDeleteResponse struct {
+	// One of: "true".
+	Deleted bool   `json:"deleted"`
+	ID      string `json:"id"`
+	// One of: "pod".
+	Object string `json:"object"`
 }

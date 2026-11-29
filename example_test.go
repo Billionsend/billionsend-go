@@ -121,3 +121,75 @@ func Example_uploadAndClear() {
 		log.Fatal(err)
 	}
 }
+
+// An agent pays from its own wallet: the first answer is the 402 whose
+// PAYMENT-REQUIRED header is the x402 challenge; the signed payment goes back in
+// PAYMENT-SIGNATURE. The call takes no API key.
+func Example_agentWallet() {
+	ctx := context.Background()
+	client := billionsend.NewClient() // no key yet
+	var headers http.Header
+	_, err := client.Agent.Wallet.Topup(ctx, &billionsend.AgentWalletTopupRequest{Amount: 5}, billionsend.WithResponseHeaders(&headers))
+	var apiErr *billionsend.Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 402 {
+		log.Fatal(err)
+	}
+	signed := sign(headers.Get("PAYMENT-REQUIRED")) // your x402 client
+	paid, err := client.Agent.Wallet.Topup(ctx, &billionsend.AgentWalletTopupRequest{Amount: 5},
+		billionsend.WithRequestHeader("PAYMENT-SIGNATURE", signed))
+	if err != nil {
+		log.Fatal(err)
+	}
+	agent := billionsend.NewClient(billionsend.WithAPIKey(*paid.APIKey)) // returned once, by the first top-up
+	wallet, err := agent.Agent.Wallet.Get(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(wallet.BalanceMicros)
+}
+
+func sign(challenge string) string { return challenge }
+
+// A platform gives each of its customers a pod: inboxes, domains, webhooks and keys
+// isolated from every other pod's.
+func Example_pods() {
+	ctx := context.Background()
+	client := billionsend.NewClient()
+	pod, err := client.Pods.Create(ctx, &billionsend.CreatePodRequest{Name: "Acme Inc.", ClientID: billionsend.String("customer_12345")})
+	if err != nil {
+		log.Fatal(err)
+	}
+	key, err := client.APIKeys.Create(ctx, &billionsend.CreateAPIKeyRequest{Name: "acme", PodID: &pod.ID}) // reaches only this pod
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(key.ID)
+	usage, err := client.Pods.Usage.Get(ctx, "customer_12345") // a pod is read by its id or its client_id
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(usage)
+}
+
+// Every inbox has a calendar. A write takes the etag you read as IfMatch and the
+// API answers 412 when the resource changed since.
+func Example_calendar() {
+	ctx := context.Background()
+	client := billionsend.NewClient()
+	event, err := client.Inboxes.Calendar.CreateEvent(ctx, "support@acme.dev", &billionsend.CreateCalendarEventRequest{
+		Title:     "Onboarding call",
+		Start:     "2026-12-10T15:00:00",
+		End:       "2026-12-10T15:30:00",
+		Timezone:  billionsend.String("Europe/Paris"),
+		Attendees: []billionsend.CreateCalendarEventRequestAttendeesItem{{Email: "ana@example.com"}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	_, err = client.Inboxes.Calendar.RespondToEvent(ctx, "support@acme.dev", event.EventID,
+		&billionsend.RespondToCalendarEventRequest{Status: "accepted"},
+		&billionsend.InboxesCalendarRespondToEventParams{IfMatch: &event.Etag})
+	if err != nil {
+		log.Fatal(err)
+	}
+}

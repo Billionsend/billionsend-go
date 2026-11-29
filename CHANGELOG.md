@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 (2026-11-29)
+
+The OpenAPI snapshot follows the document the API publishes now (266 operations, up from 243), and every one has a method.
+
+### New operations
+
+- `Pods` (`Create`, `List`, `Get`, `Update`, `Delete`, `Usage.Get`; `ListAll` walks the pods' cursor pages, filtered by `ClientID`). `PodID` goes in the create requests of domains, claims, API keys, webhooks and inboxes, and in the params of their lists; those objects carry `PodID`. `DeliverabilityResponse` carries `Pods`.
+- `Agent.Wallet` (`Get`, `Topup`) for an account a crypto wallet opened. `Topup` takes no API key; the first answer is a 402 whose `PAYMENT-REQUIRED` header (read it with `WithResponseHeaders`) is the x402 challenge, and the signed payment goes back with `WithRequestHeader("PAYMENT-SIGNATURE", ...)`.
+- `Templates.AI` (`Draft`, `Review`), `Inboxes.Calendar` (`Get`, `Update`, `ListEvents`, `CreateEvent`, `GetAgenda`, `GetEvent`, `UpdateEvent`, `DeleteEvent`, `ListEventInstances`, `RespondToEvent`; the writes take `IfMatch` in their params, sent as `If-Match`) and `Inboxes.Identity` (`Get`, `Update`, `Authorize`).
+- `Inboxes.Threads.Search` takes `Mode` (`text`, `semantic`, `hybrid`); an inbox and `UpdateInboxRequest` carry `SemanticSearch`.
+
+### Changed
+
+- The generator marks a cursor list whose answer is written inline in the document (the pods list) too, not only one that names a component schema, so `Pods.ListAll` exists.
+- README: sections for the wallet, pods, the calendar, the AI editor and semantic search, and the test addresses.
+
 ## 0.4.0 (2026-11-29)
 
 The OpenAPI snapshot follows the document the API publishes now (243 operations, up from 193), and every one has a method.

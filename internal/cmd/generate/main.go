@@ -356,6 +356,7 @@ type op struct {
 	multipart  bool
 	rawType    string // a body sent as the caller's bytes, in this content type
 	respType   string
+	respSchema schema // the schema the success answer is written as (a reference or inline)
 	stream     bool
 	idempotent bool
 	noAuth     bool
@@ -535,6 +536,7 @@ func (g *generator) operation(o operation, ids map[string]bool) *op {
 				continue
 			}
 			x.respType, _ = g.typeOf(c.Schema, x.typePrefix()+"Response")
+			x.respSchema = c.Schema
 		}
 	}
 	x.noAuth = o.Security != nil && len(*o.Security) == 0
@@ -560,7 +562,8 @@ func (g *generator) pagination(x *op) {
 	if !hasAfter || x.respType == "" {
 		return
 	}
-	var resp schema
+	// The answer is a component or, when it is written inline, the schema itself.
+	resp := x.respSchema
 	for name, s := range g.doc.Components.Schemas {
 		if goName(name) == x.respType {
 			resp = s

@@ -2,6 +2,7 @@ package billionsend
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -127,5 +128,65 @@ func TestDomainVerifyAndForgeTakeAnOptionalBody(t *testing.T) {
 	}
 	if rec.requests[0].Header.Get("Content-Type") != "" {
 		t.Fatalf("content type %q on an empty body", rec.requests[0].Header.Get("Content-Type"))
+	}
+}
+
+func TestAWalletTopupSendsNoKeyAndHandsOverTheChallenge(t *testing.T) {
+	c, rec, _ := testClient(t, func(n int, r *http.Request, w http.ResponseWriter) {
+		if r.Header.Get("PAYMENT-SIGNATURE") == "" {
+			w.Header().Set("PAYMENT-REQUIRED", "challenge")
+			jsonAnswer(w, 402, `{"name":"payment_required","message":"Pay","statusCode":402}`)
+			return
+		}
+		jsonAnswer(w, 200, `{"object":"agent_wallet_topup","status":"credited","api_key":"bs_new"}`)
+	})
+	var headers http.Header
+	_, err := c.Agent.Wallet.Topup(context.Background(), &AgentWalletTopupRequest{Amount: 5}, WithResponseHeaders(&headers))
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 402 || headers.Get("PAYMENT-REQUIRED") != "challenge" {
+		t.Fatalf("%v %v", err, headers)
+	}
+	paid, err := c.Agent.Wallet.Topup(context.Background(), &AgentWalletTopupRequest{Amount: 5}, WithRequestHeader("PAYMENT-SIGNATURE", "signed"))
+	if err != nil || paid.APIKey == nil || *paid.APIKey != "bs_new" {
+		t.Fatalf("%+v %v", paid, err)
+	}
+	for _, req := range rec.requests {
+		if req.Header.Get("Authorization") != "" {
+			t.Fatalf("authorization %q", req.Header.Get("Authorization"))
+		}
+	}
+}
+
+func TestCalendarWritesSendIfMatch(t *testing.T) {
+	c, rec, _ := testClient(t, func(n int, r *http.Request, w http.ResponseWriter) {
+		jsonAnswer(w, 200, `{"event_id":"e1"}`)
+	})
+	_, err := c.Inboxes.Calendar.UpdateEvent(context.Background(), "support@acme.dev", "e1", &UpdateCalendarEventRequest{Title: String("Moved")}, &InboxesCalendarUpdateEventParams{IfMatch: String(`"v3"`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := rec.requests[0]
+	if req.Method != "PATCH" || req.URL.Path != "/inboxes/support@acme.dev/calendar/events/e1" || req.Header.Get("If-Match") != `"v3"` {
+		t.Fatalf("%s %s %q", req.Method, req.URL.Path, req.Header.Get("If-Match"))
+	}
+}
+
+func TestPodsListAllWalksForward(t *testing.T) {
+	c, rec, _ := testClient(t, func(n int, r *http.Request, w http.ResponseWriter) {
+		if r.URL.Query().Get("after") == "" {
+			jsonAnswer(w, 200, `{"object":"list","has_more":true,"data":[{"id":"p2"}]}`)
+			return
+		}
+		jsonAnswer(w, 200, `{"object":"list","has_more":false,"data":[{"id":"p1"}]}`)
+	})
+	var ids []string
+	for pod, err := range c.Pods.ListAll(context.Background(), &PodsListParams{ClientID: String("customer-7")}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, pod.ID)
+	}
+	if strings.Join(ids, ",") != "p2,p1" || rec.requests[0].URL.Query().Get("client_id") != "customer-7" || rec.requests[1].URL.Query().Get("after") != "p2" {
+		t.Fatalf("%v %v", ids, rec.requests[1].URL)
 	}
 }

@@ -34,6 +34,14 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Agent.Status(ctx)
 		return err
 	},
+	"agent.wallet.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Agent.Wallet.Get(ctx)
+		return err
+	},
+	"agent.wallet.topup": func(ctx context.Context, c *Client) error {
+		_, err := c.Agent.Wallet.Topup(ctx, &AgentWalletTopupRequest{})
+		return err
+	},
 	"apiKeys.create": func(ctx context.Context, c *Client) error {
 		_, err := c.APIKeys.Create(ctx, &CreateAPIKeyRequest{})
 		return err
@@ -554,6 +562,46 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Inboxes.Agent.Update(ctx, "p1", &UpdateInboxAgentRequest{})
 		return err
 	},
+	"inboxes.calendar.createEvent": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.CreateEvent(ctx, "p1", &CreateCalendarEventRequest{})
+		return err
+	},
+	"inboxes.calendar.deleteEvent": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.DeleteEvent(ctx, "p1", "p2", nil)
+		return err
+	},
+	"inboxes.calendar.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.Get(ctx, "p1")
+		return err
+	},
+	"inboxes.calendar.getAgenda": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.GetAgenda(ctx, "p1", nil)
+		return err
+	},
+	"inboxes.calendar.getEvent": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.GetEvent(ctx, "p1", "p2")
+		return err
+	},
+	"inboxes.calendar.listEventInstances": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.ListEventInstances(ctx, "p1", "p2", nil)
+		return err
+	},
+	"inboxes.calendar.listEvents": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.ListEvents(ctx, "p1", nil)
+		return err
+	},
+	"inboxes.calendar.respondToEvent": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.RespondToEvent(ctx, "p1", "p2", &RespondToCalendarEventRequest{}, nil)
+		return err
+	},
+	"inboxes.calendar.update": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.Update(ctx, "p1", &UpdateCalendarRequest{}, nil)
+		return err
+	},
+	"inboxes.calendar.updateEvent": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Calendar.UpdateEvent(ctx, "p1", "p2", &UpdateCalendarEventRequest{}, nil)
+		return err
+	},
 	"inboxes.codes.latest": func(ctx context.Context, c *Client) error {
 		_, err := c.Inboxes.Codes.Latest(ctx, "p1", nil)
 		return err
@@ -630,6 +678,18 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"inboxes.get": func(ctx context.Context, c *Client) error {
 		_, err := c.Inboxes.Get(ctx, "p1")
+		return err
+	},
+	"inboxes.identity.authorize": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Identity.Authorize(ctx, "p1", &AuthorizeInboxIdentityRequest{})
+		return err
+	},
+	"inboxes.identity.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Identity.Get(ctx, "p1")
+		return err
+	},
+	"inboxes.identity.update": func(ctx context.Context, c *Client) error {
+		_, err := c.Inboxes.Identity.Update(ctx, "p1", &UpdateInboxIdentityRequest{})
 		return err
 	},
 	"inboxes.labels.create": func(ctx context.Context, c *Client) error {
@@ -772,6 +832,30 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.OAuthGrants.Revoke(ctx, "p1")
 		return err
 	},
+	"pods.create": func(ctx context.Context, c *Client) error {
+		_, err := c.Pods.Create(ctx, &CreatePodRequest{})
+		return err
+	},
+	"pods.delete": func(ctx context.Context, c *Client) error {
+		_, err := c.Pods.Delete(ctx, "p1")
+		return err
+	},
+	"pods.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Pods.Get(ctx, "p1")
+		return err
+	},
+	"pods.list": func(ctx context.Context, c *Client) error {
+		_, err := c.Pods.List(ctx, nil)
+		return err
+	},
+	"pods.update": func(ctx context.Context, c *Client) error {
+		_, err := c.Pods.Update(ctx, "p1", &UpdatePodRequest{})
+		return err
+	},
+	"pods.usage.get": func(ctx context.Context, c *Client) error {
+		_, err := c.Pods.Usage.Get(ctx, "p1")
+		return err
+	},
 	"segments.contacts.list": func(ctx context.Context, c *Client) error {
 		_, err := c.Segments.Contacts.List(ctx, "p1", nil)
 		return err
@@ -854,6 +938,14 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"team.update": func(ctx context.Context, c *Client) error {
 		_, err := c.Team.Update(ctx, &UpdateTeamRequest{})
+		return err
+	},
+	"templates.ai.draft": func(ctx context.Context, c *Client) error {
+		_, err := c.Templates.AI.Draft(ctx, &TemplateAIDraftRequest{})
+		return err
+	},
+	"templates.ai.review": func(ctx context.Context, c *Client) error {
+		_, err := c.Templates.AI.Review(ctx, &TemplateAIReviewRequest{})
 		return err
 	},
 	"templates.create": func(ctx context.Context, c *Client) error {
