@@ -2,7 +2,6 @@ package billionsend
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -128,32 +127,6 @@ func TestDomainVerifyAndForgeTakeAnOptionalBody(t *testing.T) {
 	}
 	if rec.requests[0].Header.Get("Content-Type") != "" {
 		t.Fatalf("content type %q on an empty body", rec.requests[0].Header.Get("Content-Type"))
-	}
-}
-
-func TestAWalletTopupSendsNoKeyAndHandsOverTheChallenge(t *testing.T) {
-	c, rec, _ := testClient(t, func(n int, r *http.Request, w http.ResponseWriter) {
-		if r.Header.Get("PAYMENT-SIGNATURE") == "" {
-			w.Header().Set("PAYMENT-REQUIRED", "challenge")
-			jsonAnswer(w, 402, `{"name":"payment_required","message":"Pay","statusCode":402}`)
-			return
-		}
-		jsonAnswer(w, 200, `{"object":"agent_wallet_topup","status":"credited","api_key":"bs_new"}`)
-	})
-	var headers http.Header
-	_, err := c.Agent.Wallet.Topup(context.Background(), &AgentWalletTopupRequest{Amount: 5}, WithResponseHeaders(&headers))
-	var apiErr *Error
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != 402 || headers.Get("PAYMENT-REQUIRED") != "challenge" {
-		t.Fatalf("%v %v", err, headers)
-	}
-	paid, err := c.Agent.Wallet.Topup(context.Background(), &AgentWalletTopupRequest{Amount: 5}, WithRequestHeader("PAYMENT-SIGNATURE", "signed"))
-	if err != nil || paid.APIKey == nil || *paid.APIKey != "bs_new" {
-		t.Fatalf("%+v %v", paid, err)
-	}
-	for _, req := range rec.requests {
-		if req.Header.Get("Authorization") != "" {
-			t.Fatalf("authorization %q", req.Header.Get("Authorization"))
-		}
 	}
 }
 

@@ -34,14 +34,6 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Agent.Status(ctx)
 		return err
 	},
-	"agent.wallet.get": func(ctx context.Context, c *Client) error {
-		_, err := c.Agent.Wallet.Get(ctx)
-		return err
-	},
-	"agent.wallet.topup": func(ctx context.Context, c *Client) error {
-		_, err := c.Agent.Wallet.Topup(ctx, &AgentWalletTopupRequest{})
-		return err
-	},
 	"apiKeys.create": func(ctx context.Context, c *Client) error {
 		_, err := c.APIKeys.Create(ctx, &CreateAPIKeyRequest{})
 		return err

@@ -2,7 +2,7 @@
 
 The official Go client for the [BillionSend](https://billionsend.com) email API: send email, run inboxes for people and agents, stream inbox events, verify webhooks, and manage domains, contacts and broadcasts.
 
-- Every API operation (266), typed from the BillionSend OpenAPI document: sending, domains, contacts and imports, broadcasts and multi-domain broadcast groups, templates, automations and custom events, webhooks, inboxes, logs, brand settings, billing, team, notifications, exports, pods, the agent wallet, the inbox calendar and the AI template editor.
+- Every API operation (264), typed from the BillionSend OpenAPI document: sending, domains, contacts and imports, broadcasts and multi-domain broadcast groups, templates, automations and custom events, webhooks, inboxes, logs, brand settings, billing, team, notifications, exports, pods, the inbox calendar and the AI template editor.
 - Errors typed by status, all unwrapping to `*billionsend.Error` with the request id.
 - Safe sends: every send carries an `Idempotency-Key`, so retries after a timeout never send twice.
 - Iterators for every list and for live inbox events, with automatic resume.
@@ -106,28 +106,6 @@ for item, err := range stream.Events() {
 ```
 
 One inbox's stream ends after that inbox's `inbox.deleted` or `inbox.expired`. `client.Inboxes.Events.Stream` follows every inbox the key can read. `WithoutReconnect`, `WithMaxReconnects` (reconnects that may fail in a row, default 5; one that opens the stream resets the count) and `WithReconnectDelay` (default 1 s; the server's `retry` overrides it) tune the reconnects, and `WithIdleTimeout` (default 45 s, `0` turns it off) drops a connection that delivers nothing, not even the server's keep-alive, and reconnects. A reconnect the API refuses with a `Retry-After` waits that long (longer than 60 seconds: that error is yielded at once); when the reconnects run out the stream yields the API's answer as its own type, or an `*APIConnectionError` when the API could not be reached.
-
-## An agent that pays from its own wallet
-
-`Agent.Wallet.Topup` needs no API key: the wallet that pays is the account. The first answer is a `402` whose `PAYMENT-REQUIRED` response header is the [x402](https://x402.org) challenge; sign it with your x402 client and repeat the request with the signed payment in the `PAYMENT-SIGNATURE` header. The first top-up of a wallet opens its account and returns its key once; `Agent.Wallet.Get` reads the balance after that.
-
-```go
-client := billionsend.NewClient() // no key yet
-var headers http.Header
-_, err := client.Agent.Wallet.Topup(ctx, &billionsend.AgentWalletTopupRequest{Amount: 5}, billionsend.WithResponseHeaders(&headers))
-var apiErr *billionsend.Error
-if !errors.As(err, &apiErr) || apiErr.StatusCode != 402 {
-	return err
-}
-signed := sign(headers.Get("PAYMENT-REQUIRED")) // your x402 client
-paid, err := client.Agent.Wallet.Topup(ctx, &billionsend.AgentWalletTopupRequest{Amount: 5},
-	billionsend.WithRequestHeader("PAYMENT-SIGNATURE", signed))
-if err != nil {
-	return err
-}
-agent := billionsend.NewClient(billionsend.WithAPIKey(*paid.APIKey)) // returned once, by the first top-up
-wallet, err := agent.Agent.Wallet.Get(ctx)
-```
 
 ## Pods
 

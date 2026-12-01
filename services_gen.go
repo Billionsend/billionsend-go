@@ -174,11 +174,10 @@ func (s *APIKeysService) Update(ctx context.Context, id string, body *UpdateAPIK
 type AgentService struct {
 	client  *Client
 	Billing *AgentBillingService
-	Wallet  *AgentWalletService
 }
 
 func newAgentService(c *Client) *AgentService {
-	return &AgentService{client: c, Billing: newAgentBillingService(c), Wallet: newAgentWalletService(c)}
+	return &AgentService{client: c, Billing: newAgentBillingService(c)}
 }
 
 // ClaimEmail calls POST /agent/claim-email (agent.claimEmail).
@@ -281,17 +280,11 @@ func (s *AgentBillingService) Get(ctx context.Context, opts ...RequestOption) (*
 // BillionSend extension, for an unclaimed account. Pays the oldest open
 // invoice of the plan (`payment_due` in `GET /agent/billing`) for exactly what
 // it still owes. An invoice left unpaid 3 days past its due date cancels the
-// plan. The payment is a machine payment: without a credential the answer is
-// HTTP 402 with two challenges for the same amount, a `WWW-Authenticate:
-// Payment` header (MPP, https://mpp.dev: a card through Stripe's Link wallet,
-// or a stablecoin) and a `PAYMENT-REQUIRED` header (x402, https://x402.org:
-// USDC on Base). Pay either and repeat the request with the credential: for
-// MPP in the `Payment-Authorization` header, for x402 in the
-// `PAYMENT-SIGNATURE` header (the `Authorization` header stays your API key);
-// an x402 payment is answered with `PAYMENT-RESPONSE`, the settlement. A card
-// payment needs a person to approve it in the Link wallet; a stablecoin
-// payment needs no one (Stripe opens it to US accounts, outside New York, and
-// by request elsewhere).
+// plan. The payment is a machine payment (MPP, https://mpp.dev): without a
+// credential the answer is HTTP 402 with the challenge to pay in the
+// `WWW-Authenticate: Payment` header. Pay it and repeat the request with the
+// credential in the `Payment-Authorization` header (the `Authorization` header
+// stays your API key). The challenge names the payment methods it takes.
 func (s *AgentBillingService) PayInvoice(ctx context.Context, opts ...RequestOption) (*AgentBilling, error) {
 	out := new(AgentBilling)
 	if err := s.client.do(ctx, &call{operation: "agent.billing.payInvoice", method: "POST", path: "/agent/billing/invoice", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
@@ -308,72 +301,17 @@ func (s *AgentBillingService) PayInvoice(ctx context.Context, opts ...RequestOpt
 // `GET /agent/billing` lists plus tax (Stripe Tax, worked out from the address
 // the request came from; the challenge asks for the total); once it is applied
 // the account takes the plan's limits and sends from its shared-domain inbox,
-// with no checkout page and no person (a stablecoin payment needs no one at
-// all). The plan is billed by invoice: each period's invoice is due 7 days
-// after it opens, and `POST /agent/billing/invoice` pays it. Overage is off,
-// so sending stops at the plan's included volume. The payment is a machine
-// payment: without a credential the answer is HTTP 402 with two challenges for
-// the same amount, a `WWW-Authenticate: Payment` header (MPP, https://mpp.dev:
-// a card through Stripe's Link wallet, or a stablecoin) and a
-// `PAYMENT-REQUIRED` header (x402, https://x402.org: USDC on Base). Pay either
-// and repeat the request with the credential: for MPP in the
-// `Payment-Authorization` header, for x402 in the `PAYMENT-SIGNATURE` header
-// (the `Authorization` header stays your API key); an x402 payment is answered
-// with `PAYMENT-RESPONSE`, the settlement. A card payment needs a person to
-// approve it in the Link wallet; a stablecoin payment needs no one (Stripe
-// opens it to US accounts, outside New York, and by request elsewhere).
+// with no checkout page. The plan is billed by invoice: each period's invoice
+// is due 7 days after it opens, and `POST /agent/billing/invoice` pays it.
+// Overage is off, so sending stops at the plan's included volume. The payment
+// is a machine payment (MPP, https://mpp.dev): without a credential the answer
+// is HTTP 402 with the challenge to pay in the `WWW-Authenticate: Payment`
+// header. Pay it and repeat the request with the credential in the
+// `Payment-Authorization` header (the `Authorization` header stays your API
+// key). The challenge names the payment methods it takes.
 func (s *AgentBillingService) Subscribe(ctx context.Context, body *AgentPlanRequest, opts ...RequestOption) (*AgentBilling, error) {
 	out := new(AgentBilling)
 	if err := s.client.do(ctx, &call{operation: "agent.billing.subscribe", method: "POST", path: "/agent/billing/plan", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// AgentWalletService groups the Agent Wallet operations.
-type AgentWalletService struct {
-	client *Client
-}
-
-func newAgentWalletService(c *Client) *AgentWalletService {
-	return &AgentWalletService{client: c}
-}
-
-// Get calls GET /agent/wallet (agent.wallet.get).
-//
-// # Get the wallet's balance and what it pays for
-//
-// BillionSend extension, for an account a wallet opened. The balance, what it
-// pays for and at what price, the Free allowance used first, the top-ups
-// Stripe is still verifying and the latest ledger rows.
-func (s *AgentWalletService) Get(ctx context.Context, opts ...RequestOption) (*AgentWallet, error) {
-	out := new(AgentWallet)
-	if err := s.client.do(ctx, &call{operation: "agent.wallet.get", method: "GET", path: "/agent/wallet", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Topup calls POST /agent/wallet/topup (agent.wallet.topup).
-//
-// # Put money on a wallet's balance
-//
-// BillionSend extension, no API key needed: the wallet that pays is the
-// account. Without a payment the answer is HTTP 402 with an x402 challenge
-// (`PAYMENT-REQUIRED`) for the amount plus tax (Stripe Tax, from the address
-// the request came from; 422 `tax_location_unknown` when it cannot be placed,
-// and nothing is charged); pay it (USDC on Base) and repeat the same request
-// with the signed payment in the `PAYMENT-SIGNATURE` header. The wallet's
-// first top-up opens its account, an unclaimed one with no contact and no
-// claim link, and returns its key; a later top-up of the same wallet finds the
-// same account. The balance is credited the amount before tax, once Stripe has
-// verified the transaction; it pays for what the account uses past the Free
-// allowance (see `prices`: sends, received messages, inboxes and verified
-// addresses), does not expire and is not refunded; mail that bounced or was
-// refused after it was sent is not given back.
-func (s *AgentWalletService) Topup(ctx context.Context, body *AgentWalletTopupRequest, opts ...RequestOption) (*AgentWalletTopup, error) {
-	out := new(AgentWalletTopup)
-	if err := s.client.do(ctx, &call{operation: "agent.wallet.topup", method: "POST", path: "/agent/wallet/topup", pathParams: []string{}, idempotent: false, noAuth: true, body: body}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil

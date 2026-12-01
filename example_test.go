@@ -122,34 +122,6 @@ func Example_uploadAndClear() {
 	}
 }
 
-// An agent pays from its own wallet: the first answer is the 402 whose
-// PAYMENT-REQUIRED header is the x402 challenge; the signed payment goes back in
-// PAYMENT-SIGNATURE. The call takes no API key.
-func Example_agentWallet() {
-	ctx := context.Background()
-	client := billionsend.NewClient() // no key yet
-	var headers http.Header
-	_, err := client.Agent.Wallet.Topup(ctx, &billionsend.AgentWalletTopupRequest{Amount: 5}, billionsend.WithResponseHeaders(&headers))
-	var apiErr *billionsend.Error
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != 402 {
-		log.Fatal(err)
-	}
-	signed := sign(headers.Get("PAYMENT-REQUIRED")) // your x402 client
-	paid, err := client.Agent.Wallet.Topup(ctx, &billionsend.AgentWalletTopupRequest{Amount: 5},
-		billionsend.WithRequestHeader("PAYMENT-SIGNATURE", signed))
-	if err != nil {
-		log.Fatal(err)
-	}
-	agent := billionsend.NewClient(billionsend.WithAPIKey(*paid.APIKey)) // returned once, by the first top-up
-	wallet, err := agent.Agent.Wallet.Get(ctx)
-	if err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println(wallet.BalanceMicros)
-}
-
-func sign(challenge string) string { return challenge }
-
 // A platform gives each of its customers a pod: inboxes, domains, webhooks and keys
 // isolated from every other pod's.
 func Example_pods() {

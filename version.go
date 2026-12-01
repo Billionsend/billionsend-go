@@ -1,4 +1,4 @@
 package billionsend
 
 // Version is this SDK's version, sent in the User-Agent header.
-const Version = "0.5.0"
+const Version = "0.6.0"

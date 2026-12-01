@@ -133,55 +133,6 @@ type AgentSignupResponse struct {
 	Status string `json:"status"`
 }
 
-type AgentWallet struct {
-	// The wallet that owns the account, lowercase
-	Address string `json:"address"`
-	// What is left to spend, in millionths of a US dollar (1,000,000 = $1.00)
-	BalanceMicros int64 `json:"balance_micros"`
-	// One of: "usd".
-	Currency string `json:"currency"`
-	// What the account gets without paying: used before the balance is
-	FreeAllowance AgentWalletFreeAllowance `json:"free_allowance"`
-	Ledger        []AgentWalletLedgerItem  `json:"ledger"`
-	// The most the balance can buy: sends and received messages in a UTC day (the
-	// Free ones included), and inboxes held in all
-	Limits AgentWalletLimits `json:"limits"`
-	// One of: "agent_wallet".
-	Object string `json:"object"`
-	// Payments received that Stripe has not finished verifying; they are credited
-	// when it has
-	PendingTopups []AgentWalletPendingTopupsItem `json:"pending_topups"`
-	// What the balance pays for, once the Free allowance is used
-	Prices []AgentWalletPricesItem `json:"prices"`
-	// Everything ever credited, in millionths of a dollar
-	ToppedUpMicros int64 `json:"topped_up_micros"`
-	// The amounts a top-up may be, in US dollars
-	TopupAmounts []int64 `json:"topup_amounts"`
-}
-
-type AgentWalletTopup struct {
-	// The account's key, shown once: on a wallet's first top-up, or when `new_key`
-	// asked for one
-	APIKey *string `json:"api_key"`
-	// One of: "agent_wallet_topup".
-	Object    string `json:"object"`
-	PaymentID string `json:"payment_id"`
-	// `processing`: the payment was received and Stripe is still verifying the
-	// transaction; the balance is credited then One of: "credited", "processing".
-	Status string `json:"status"`
-	Wallet any    `json:"wallet"`
-}
-
-type AgentWalletTopupRequest struct {
-	// How much to put on the balance, in whole US dollars, before tax: 5, 10, 20,
-	// 50. The payment asked for is this plus tax, worked out by Stripe Tax from
-	// the address the request came from; the balance is credited this amount
-	Amount int64 `json:"amount"`
-	// A wallet that already has an account is given a new key only when it asks
-	// for one; a first top-up always returns the account's key
-	NewKey *bool `json:"new_key,omitempty"`
-}
-
 type AssignThreadRequest struct {
 	UserID *string `json:"user_id"`
 }
@@ -4145,48 +4096,6 @@ type AgentSignupResponseLimits struct {
 	// Emails the inbox may receive per rolling hour; past it the sender is told to
 	// retry
 	ReceivedPerInboxPerHour int64 `json:"received_per_inbox_per_hour"`
-}
-
-// What the account gets without paying: used before the balance is
-type AgentWalletFreeAllowance struct {
-	EmailsPerDay   int64 `json:"emails_per_day"`
-	Inboxes        int64 `json:"inboxes"`
-	ReceivedPerDay int64 `json:"received_per_day"`
-}
-
-type AgentWalletLedgerItem struct {
-	// Signed: credits are positive, charges negative
-	AmountMicros       int64  `json:"amount_micros"`
-	BalanceAfterMicros int64  `json:"balance_after_micros"`
-	CreatedAt          string `json:"created_at"`
-	ID                 string `json:"id"`
-	Item               string `json:"item"`
-	// One of: "topup", "charge", "refund".
-	Kind  string `json:"kind"`
-	Units int64  `json:"units"`
-}
-
-// The most the balance can buy: sends and received messages in a UTC day (the
-// Free ones included), and inboxes held in all
-type AgentWalletLimits struct {
-	EmailsPerDay   int64 `json:"emails_per_day"`
-	Inboxes        int64 `json:"inboxes"`
-	ReceivedPerDay int64 `json:"received_per_day"`
-}
-
-type AgentWalletPendingTopupsItem struct {
-	AmountCents int64  `json:"amount_cents"`
-	CreatedAt   string `json:"created_at"`
-	ID          string `json:"id"`
-}
-
-type AgentWalletPricesItem struct {
-	// One of: "send", "inbox", "receive", "verify".
-	Item string `json:"item"`
-	// One of: "recipient", "inbox", "message", "address".
-	Per string `json:"per"`
-	// Millionths of a US dollar for one unit
-	PriceMicros int64 `json:"price_micros"`
 }
 
 type AutomationMetricsResponseRuns struct {
