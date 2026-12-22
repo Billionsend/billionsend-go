@@ -34,6 +34,10 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 		_, err := c.Agent.Status(ctx)
 		return err
 	},
+	"agent.verify": func(ctx context.Context, c *Client) error {
+		_, err := c.Agent.Verify(ctx, &AgentSignupVerifyRequest{})
+		return err
+	},
 	"apiKeys.create": func(ctx context.Context, c *Client) error {
 		_, err := c.APIKeys.Create(ctx, &CreateAPIKeyRequest{})
 		return err
@@ -224,6 +228,10 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"broadcasts.duplicate": func(ctx context.Context, c *Client) error {
 		_, err := c.Broadcasts.Duplicate(ctx, "p1")
+		return err
+	},
+	"broadcasts.estimate": func(ctx context.Context, c *Client) error {
+		_, err := c.Broadcasts.Estimate(ctx, "p1", &SendBroadcastRequest{})
 		return err
 	},
 	"broadcasts.get": func(ctx context.Context, c *Client) error {
@@ -998,6 +1006,10 @@ var coverageCalls = map[string]func(ctx context.Context, c *Client) error{
 	},
 	"unsubscribes.list": func(ctx context.Context, c *Client) error {
 		_, err := c.Unsubscribes.List(ctx, nil)
+		return err
+	},
+	"unsubscribes.resubscribe": func(ctx context.Context, c *Client) error {
+		_, err := c.Unsubscribes.Resubscribe(ctx, &ResubscribeRequest{})
 		return err
 	},
 	"usage.get": func(ctx context.Context, c *Client) error {

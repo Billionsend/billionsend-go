@@ -105,10 +105,26 @@ type AgentPlanRequest struct {
 	Rung string `json:"rung"`
 }
 
+type AgentSignupPending struct {
+	// Where the six-digit code was sent
+	Email string `json:"email"`
+	// When the code stops working, as ISO 8601
+	ExpiresAt string `json:"expires_at"`
+	// Names this signup in POST /agent/signup/verify
+	ID string `json:"id"`
+	// One of: "agent_signup".
+	Object string `json:"object"`
+	// One of: "verification_required".
+	Status string `json:"status"`
+}
+
 type AgentSignupRequest struct {
-	// The person behind the agent. The claim link goes to this address and nowhere
-	// else. A disposable-email address, or one on a BillionSend domain, answers
-	// 422; at most 3 unclaimed accounts wait on one address.
+	// The person behind the agent: their own, working mailbox. The verification
+	// code and later the claim link go to this address and nowhere else. It is
+	// checked first: an address that can't receive mail or can't be confirmed, a
+	// disposable one, a shared mailbox (support@, info@) or one on a BillionSend
+	// domain answers 422 and is sent nothing; at most 3 unclaimed accounts wait on
+	// one address.
 	HumanEmail string `json:"human_email"`
 	// The agent's name, at most 60 characters, a plain name (no @, links or phone
 	// numbers). It becomes the account's name until a person renames it. A brand
@@ -131,6 +147,15 @@ type AgentSignupResponse struct {
 	Object string `json:"object"`
 	// One of: "unclaimed".
 	Status string `json:"status"`
+}
+
+type AgentSignupVerifyRequest struct {
+	// The six digits mailed to `human_email`
+	Code string `json:"code"`
+	// The `id` POST /agent/signup answered with
+	ID string `json:"id"`
+	// Replaces the `username` given at signup, for one that was refused or in use
+	Username *string `json:"username,omitempty"`
 }
 
 type AssignThreadRequest struct {
@@ -730,11 +755,11 @@ type CreateBroadcastRequest struct {
 	// An older name for segment_id, accepted as its alias; sending both with
 	// different values answers 422
 	AudienceID *string `json:"audience_id,omitempty"`
-	// BillionSend extension: when true (the default), a contact who got 8 or more
-	// of your broadcasts and automation emails with no tracked open or click for
-	// 120 days (or ever) gets a short "still want these?" email with a confirm
+	// BillionSend extension: when true (the default), a contact who got many of
+	// your broadcasts and automation emails with no tracked open or click for a
+	// long time (or ever) gets a short "still want these?" email with a confirm
 	// link instead of this broadcast, and is left out of later broadcasts if it
-	// does not confirm or engage within 14 days. Applies only when the sending
+	// does not confirm or engage after a while. Applies only when the sending
 	// domain has open or click tracking on. false sends the content to everyone
 	DormantCheck *bool `json:"dormant_check,omitempty"`
 	// Sender, "Name <user@domain>"; the domain must be one of the team's own
@@ -1502,7 +1527,7 @@ type GetBroadcastResponse struct {
 	// verified through every retry; retries_exhausted: sending kept failing until
 	// the retries ran out); null unless status is failed One of: "domain_missing",
 	// "sender_domain_mismatch", "topic_other_domain", "segment_other_domain",
-	// "domain_unverified", "retries_exhausted".
+	// "domain_unverified", "retries_exhausted", "content_rejected".
 	FailureReason *string `json:"failure_reason"`
 	// Estimated instant the last email goes out, while the broadcast is going out;
 	// else null
@@ -2941,6 +2966,25 @@ type RespondToCalendarEventRequest struct {
 	Status string `json:"status"`
 }
 
+type ResubscribeRequest struct {
+	// The verified sending domain the recipient opted out of; confirmation mail is
+	// sent from this domain and can only undo this domain's opt-out
+	DomainID string `json:"domain_id"`
+	// Recipient email address to send a resubscribe confirmation to
+	Email string `json:"email"`
+}
+
+type ResubscribeResponse struct {
+	// One of: "resubscribe_request".
+	Object string `json:"object"`
+	// sent: confirmation email queued; not_unsubscribed: no domain opt-out exists;
+	// team_unsubscribed: a whole-team opt-out exists and cannot be undone here;
+	// throttled: one confirmation was already sent for this address and domain
+	// within the last 24 hours One of: "sent", "not_unsubscribed",
+	// "team_unsubscribed", "throttled".
+	Status string `json:"status"`
+}
+
 type ResumeBroadcastResponse struct {
 	ID string `json:"id"`
 	// One of: "broadcast".
@@ -3552,11 +3596,11 @@ type UpdateBroadcastRequest struct {
 	// An older name for segment_id, accepted as its alias; sending both with
 	// different values answers 422
 	AudienceID *string `json:"audience_id,omitempty"`
-	// BillionSend extension: when true (the default), a contact who got 8 or more
-	// of your broadcasts and automation emails with no tracked open or click for
-	// 120 days (or ever) gets a short "still want these?" email with a confirm
+	// BillionSend extension: when true (the default), a contact who got many of
+	// your broadcasts and automation emails with no tracked open or click for a
+	// long time (or ever) gets a short "still want these?" email with a confirm
 	// link instead of this broadcast, and is left out of later broadcasts if it
-	// does not confirm or engage within 14 days. Applies only when the sending
+	// does not confirm or engage after a while. Applies only when the sending
 	// domain has open or click tracking on. false sends the content to everyone
 	DormantCheck *bool   `json:"dormant_check,omitempty"`
 	From         *string `json:"from,omitempty"`
@@ -4494,7 +4538,8 @@ type GetAutomationRunResponseStepsItem struct {
 type GetBroadcastGroupResponseBroadcastsItem struct {
 	DomainID *string `json:"domain_id"`
 	// One of: "domain_missing", "sender_domain_mismatch", "topic_other_domain",
-	// "segment_other_domain", "domain_unverified", "retries_exhausted".
+	// "segment_other_domain", "domain_unverified", "retries_exhausted",
+	// "content_rejected".
 	FailureReason *string `json:"failure_reason"`
 	FinishesAt    *string `json:"finishes_at"`
 	From          string  `json:"from"`
@@ -4581,19 +4626,19 @@ type GetDomainResponseRecordsItem struct {
 type GetDomainResponseSendingLimits struct {
 	// Broadcast deliveries in the previous window
 	B *int64 `json:"b"`
-	// Broadcast recipients the window admits: max(200, g x (t + b)); of the window
-	// that would open now while none runs; null when unlimited
+	// Broadcast recipients the window admits, or the window that would open now
+	// while none runs; null when unlimited
 	Cap *int64 `json:"cap"`
-	// The growth multiplier: 2 while every signal is normal, 1 while a warning
-	// holds it
+	// The growth multiplier: higher while every signal is normal, held down while
+	// a warning holds it
 	G int64 `json:"g"`
-	// The warnings holding g at 1 One of: "delivery_warning", "provider_backoff",
-	// "content_suspicious".
+	// The warnings holding the growth down One of: "delivery_warning",
+	// "provider_backoff", "content_suspicious".
 	GReasons       []string                                     `json:"g_reasons"`
 	HardIndicators GetDomainResponseSendingLimitsHardIndicators `json:"hard_indicators"`
-	// warming: inside the 30-day broadcast warm-up (it starts at the domain's
-	// first successful delivery here); limited: past it, but a warning holds g at
-	// 1; unlimited: broadcasts are not limited; exempt or trusted: the team is
+	// warming: inside the broadcast warm-up (it starts at the domain's first
+	// successful delivery here); limited: past it, but a warning holds the limit;
+	// unlimited: broadcasts are not limited; exempt or trusted: the team is
 	// outside the limit One of: "warming", "limited", "unlimited", "exempt",
 	// "trusted".
 	Mode string `json:"mode"`
@@ -4601,17 +4646,16 @@ type GetDomainResponseSendingLimits struct {
 	NextWindowAt *string `json:"next_window_at"`
 	// Broadcast recipients waiting for the next window
 	Parked int64 `json:"parked"`
-	// Transactional deliveries in the 24 hours before the window opened
+	// Transactional deliveries before the window opened that count toward it
 	T *int64 `json:"t"`
 	// What the running window has used; null when unlimited
 	Used *int64 `json:"used"`
-	// The day of the 30-day warm-up (1 on the first day); 0 before the first
-	// delivery
+	// The day of the warm-up (1 on the first day); 0 before the first delivery
 	WarmupDay int64 `json:"warmup_day"`
 	// When the warm-up ends; null before the first delivery
 	WarmupEndsOn *string `json:"warmup_ends_on"`
-	// When the running 24-hour window opened; null while none runs (the next
-	// broadcast recipient opens one)
+	// When the running window opened; null while none runs (the next broadcast
+	// recipient opens one)
 	WindowStartedAt *string `json:"window_started_at"`
 }
 
@@ -4869,7 +4913,7 @@ type ListBroadcastsResponseDataItem struct {
 	// verified through every retry; retries_exhausted: sending kept failing until
 	// the retries ran out); null unless status is failed One of: "domain_missing",
 	// "sender_domain_mismatch", "topic_other_domain", "segment_other_domain",
-	// "domain_unverified", "retries_exhausted".
+	// "domain_unverified", "retries_exhausted", "content_rejected".
 	FailureReason *string `json:"failure_reason"`
 	// Estimated instant the last email goes out, while the broadcast is going out;
 	// else null
@@ -5857,7 +5901,8 @@ type GetDomainResponseSendingLimitsHardIndicators struct {
 type ListBroadcastGroupsResponseDataItemBroadcastsItem struct {
 	DomainID *string `json:"domain_id"`
 	// One of: "domain_missing", "sender_domain_mismatch", "topic_other_domain",
-	// "segment_other_domain", "domain_unverified", "retries_exhausted".
+	// "segment_other_domain", "domain_unverified", "retries_exhausted",
+	// "content_rejected".
 	FailureReason *string `json:"failure_reason"`
 	FinishesAt    *string `json:"finishes_at"`
 	From          string  `json:"from"`

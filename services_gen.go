@@ -199,18 +199,14 @@ func (s *AgentService) ClaimEmail(ctx context.Context, opts ...RequestOption) (*
 //
 // # Sign up as an agent
 //
-// BillionSend extension, no API key needed. Creates an account for an agent
-// without a person present: a team named after the agent, one inbox on the
-// shared domain (no DNS) and an inbox-scoped key for it, so the agent can
-// receive mail at once. The account is **unclaimed**: it only receives, and
-// every send answers 403 `team_unclaimed`. A claim link goes to `human_email`;
-// the person opens it, signs in and claims the account, which becomes theirs
-// on the Free plan (the key keeps working, as an inbox-scoped key under their
-// team). An account nobody claims deletes itself 7 days after signup. Limits:
-// 3 signups per client address per hour, 100 per hour in all, 3 per
-// `human_email` per day.
-func (s *AgentService) Signup(ctx context.Context, body *AgentSignupRequest, opts ...RequestOption) (*AgentSignupResponse, error) {
-	out := new(AgentSignupResponse)
+// BillionSend extension, no API key needed. The first of two steps: it checks
+// `human_email` and sends it a six-digit code. No account, inbox or key exists
+// until `POST /agent/signup/verify` is given that code, which works for 10
+// minutes. Limits: 3 signups per client address per hour, 100 per hour in all,
+// 3 per `human_email` per day, and 10 per email domain per day (public
+// providers aside).
+func (s *AgentService) Signup(ctx context.Context, body *AgentSignupRequest, opts ...RequestOption) (*AgentSignupPending, error) {
+	out := new(AgentSignupPending)
 	if err := s.client.do(ctx, &call{operation: "agent.signup", method: "POST", path: "/agent/signup", pathParams: []string{}, idempotent: false, noAuth: true, body: body}, out, opts); err != nil {
 		return nil, err
 	}
@@ -227,6 +223,28 @@ func (s *AgentService) Signup(ctx context.Context, body *AgentSignupRequest, opt
 func (s *AgentService) Status(ctx context.Context, opts ...RequestOption) (*AgentAccountStatus, error) {
 	out := new(AgentAccountStatus)
 	if err := s.client.do(ctx, &call{operation: "agent.status", method: "GET", path: "/agent/status", pathParams: []string{}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Verify calls POST /agent/signup/verify (agent.verify).
+//
+// # Finish an agent signup
+//
+// BillionSend extension, no API key needed. Takes the code mailed to
+// `human_email` and creates the account: a team named after the agent, one
+// inbox on the shared domain (no DNS) and an inbox-scoped key for it. The
+// account is **unclaimed**: it only receives, and every send answers 403
+// `team_unclaimed`. A claim link goes to `human_email`; the person opens it,
+// signs in and claims the account, which becomes theirs on the Free plan (the
+// key keeps working, as an inbox-scoped key under their team). An account
+// nobody claims deletes itself 7 days after signup. A signup takes 5 tries in
+// all; at most 3 unclaimed accounts wait on one email domain at once (public
+// providers aside).
+func (s *AgentService) Verify(ctx context.Context, body *AgentSignupVerifyRequest, opts ...RequestOption) (*AgentSignupResponse, error) {
+	out := new(AgentSignupResponse)
+	if err := s.client.do(ctx, &call{operation: "agent.verify", method: "POST", path: "/agent/signup/verify", pathParams: []string{}, idempotent: false, noAuth: true, body: body}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -1273,6 +1291,24 @@ func (s *BroadcastsService) Delete(ctx context.Context, id string, opts ...Reque
 func (s *BroadcastsService) Duplicate(ctx context.Context, id string, opts ...RequestOption) (*DuplicateBroadcastResponse, error) {
 	out := new(DuplicateBroadcastResponse)
 	if err := s.client.do(ctx, &call{operation: "broadcasts.duplicate", method: "POST", path: "/broadcasts/{id}/duplicate", pathParams: []string{"id", id}, idempotent: false, noAuth: false}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Estimate calls POST /broadcasts/{id}/estimate (broadcasts.estimate).
+//
+// # Estimate a broadcast's send
+//
+// BillionSend extension. Runs every check sending runs and asks the send
+// planner when this draft would finish if sent now (or at `scheduled_at`), and
+// changes nothing: the answer is what `POST /broadcasts/{id}/send` would
+// answer, with the same `finishes_at` and `warning`, and the same refusals
+// (403 sending paused, 422 too large or invalid). `finishes_at` is null when
+// no estimate can be made.
+func (s *BroadcastsService) Estimate(ctx context.Context, id string, body *SendBroadcastRequest, opts ...RequestOption) (*SendBroadcastResponse, error) {
+	out := new(SendBroadcastResponse)
+	if err := s.client.do(ctx, &call{operation: "broadcasts.estimate", method: "POST", path: "/broadcasts/{id}/estimate", pathParams: []string{"id", id}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -5938,6 +5974,24 @@ func (s *UnsubscribesService) ListAll(ctx context.Context, params *UnsubscribesL
 		}
 		return page.Data, page.HasMore, nil
 	}, startCursor(params), func(item ListUnsubscribesResponseDataItem) string { return itemID(item) })
+}
+
+// Resubscribe calls POST /unsubscribes/resubscribe (unsubscribes.resubscribe).
+//
+// # Send a domain resubscribe confirmation email
+//
+// Sends a confirmation email from the specified domain when the address has a
+// domain-level opt-out on it. The email carries a signed link to the domain's
+// hosted unsubscribe page, where only the recipient can press Resubscribe to
+// remove that domain's opt-out row. Team-wide opt-outs, hard bounces,
+// complaints and cross-team suppressions are never bypassed. At most one
+// confirmation email is sent per address and domain every 24 hours.
+func (s *UnsubscribesService) Resubscribe(ctx context.Context, body *ResubscribeRequest, opts ...RequestOption) (*ResubscribeResponse, error) {
+	out := new(ResubscribeResponse)
+	if err := s.client.do(ctx, &call{operation: "unsubscribes.resubscribe", method: "POST", path: "/unsubscribes/resubscribe", pathParams: []string{}, idempotent: false, noAuth: false, body: body}, out, opts); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // UsageService groups the Usage operations.

@@ -329,8 +329,13 @@ func TestAnOperationWithoutAuthSendsNoKey(t *testing.T) {
 	if _, err := c.Agent.Signup(context.Background(), &AgentSignupRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	if rec.requests[0].Header.Get("Authorization") != "" {
-		t.Fatal("sent a key")
+	if _, err := c.Agent.Verify(context.Background(), &AgentSignupVerifyRequest{ID: "s1", Code: "123456"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rec.requests {
+		if r.Header.Get("Authorization") != "" {
+			t.Fatal("sent a key")
+		}
 	}
 }
 
